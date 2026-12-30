@@ -52,7 +52,7 @@ def escrever(im, linhas, y, dt=1, tam=170, peso="Black"):
     for i, (x, cor) in enumerate(linhas):
         c.text((SEGURA[0], y + i * tam), x, font=letra(tam, peso), fill=cor)
     if 0 <= dt < .2:
-        k = 1 + .12 * (1 - suave(dt / .2))
+        k = 1 - .12 * (1 - suave(dt / .2))
         camada = camada.transform((L, A), Image.AFFINE, (1 / k, 0, SEGURA[0] * (1 - 1 / k), 0, 1 / k, y * (1 - 1 / k)),
                                   Image.BICUBIC)
     colar(im, camada)
