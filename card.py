@@ -11,6 +11,7 @@ import json
 import math
 import os
 import sys
+import unicodedata
 import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -153,6 +154,19 @@ def desenhar(r, destino):
     im.save(destino, "JPEG", quality=90)
 
 
+def etiqueta(praia):
+    """Nome da praia como hashtag: minúsculas, sem acento e sem espaço."""
+    s = unicodedata.normalize("NFD", praia.lower())
+    return "#" + "".join(c for c in s if c.isalnum())
+
+
+def hashtags(r):
+    """Sempre 5, o máximo do Instagram: 3 fixas e 2 praias abrigadas do dia."""
+    do_dia = [etiqueta(p) for p, c in r["abrigadas"] if c == "abrigada"][:2]
+    fixas = ["#florianopolis", "#praiasdefloripa", "#previsaodotempo"]
+    return " ".join((fixas + do_dia + ["#praia", "#vento"])[:5])
+
+
 def legenda(r):
     def nomes(lista):
         return ", ".join(p + (" (lateral)" if c == "lateral" else "") for p, c in lista)
@@ -167,7 +181,7 @@ def legenda(r):
         "Praia abrigada tem vento de terra: cuidado com boia, prancha e inflável. "
         "Abrigo do vento não garante mar calmo. Siga os guarda-vidas.\n"
         "Previsão sujeita a mudança. Não substitui avisos da Defesa Civil e do INMET.\n\n"
-        f"{CREDITO}.\n\n#florianopolis #floripa #praia #vento #previsaodotempo\n")
+        f"{CREDITO}.\n\n{hashtags(r)}\n")
 
 
 def aviso(r):

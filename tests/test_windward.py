@@ -78,6 +78,16 @@ class Card(unittest.TestCase):
         self.assertEqual(resumo(chuva=lambda h: 49 if h == 2 else 0)["estado"], "ok")
         self.assertEqual(resumo(vento=lambda h: 13 if h == 22 else 5)["estado"], "trava")
 
+    def test_hashtags(self):
+        fixas = "#florianopolis #praiasdefloripa #previsaodotempo"
+        self.assertEqual(card.etiqueta("Pântano do Sul"), "#pantanodosul")
+        self.assertEqual(card.hashtags(resumo(direcao=167)), fixas + " #canasvieiras #lagoinhadonorte")
+        casos = {0: "#praia #vento", 1: "#mole #praia", 2: "#mole #acores"}
+        for n, fim in casos.items():
+            lista = [("Mole", "abrigada"), ("Açores", "abrigada")][:n] + [("Brava", "lateral")] * (4 - n)
+            self.assertEqual(card.hashtags({"abrigadas": lista}), f"{fixas} {fim}")
+        self.assertTrue(card.legenda(resumo()).endswith(card.hashtags(resumo()) + "\n"))
+
     def test_previsao_incompleta(self):
         with self.assertRaises(SystemExit):
             resumo(horas=20)
