@@ -74,7 +74,7 @@ python3 reel.py boia                # vento de terra e segurança
 ```
 
 - `satelite.py` mostra somente as imagens reais das últimas 9 h, com a hora de cada uma e sem previsão. A frase "nuvens de oeste para leste" descreve a animação de 30/12/2026; confira o movimento antes de reutilizar.
-- `virada.py` soma a chuva da MET Norway das 22h às 2h e confere com o INMET para a noite de 31/12: "seco", 0 mm e INMET sem chuva; "leva guarda-chuva", 1 mm ou mais e INMET com chuva; "pode pingar", os demais casos.
+- `virada.py` soma a chuva da MET Norway das 22h às 2h e confere com o INMET para a noite de 31/12: "seco", as duas fontes sem chuva; "chuva fraca", as duas com chuva e menos de 1 mm; "leva guarda-chuva", as duas com chuva e 1 mm ou mais; "pode pingar", as fontes divergem. Cada cidade mostra os milímetros e a hora de maior volume ou, sem chuva, a temperatura à meia-noite. A ordem vai da mais seca à mais chuvosa, pelos milímetros e, no empate, pelo INMET. A legenda cita as capitais com aviso do INMET em vigor na virada.
 - O som é sintetizado pelo próprio código. Em `reel.py`, as partículas ilustram a direção do vento; não são um campo simulado.
 
 ### Hospedagens
@@ -203,7 +203,7 @@ python3 reel.py boia                # offshore wind and safety
 ```
 
 - `satelite.py` shows only the real images of the last 9 h, each with its own time and with no forecast. The line "nuvens de oeste para leste" (clouds from west to east) describes the animation of 30 Dec 2026; check the motion before reusing it.
-- `virada.py` adds up MET Norway rain from 22:00 to 02:00 and checks it against INMET for the night of 31 Dec: "seco" (dry), 0 mm and no rain in INMET; "leva guarda-chuva" (take an umbrella), 1 mm or more and rain in INMET; "pode pingar" (it may drizzle), all other cases.
+- `virada.py` adds up MET Norway rain from 22:00 to 02:00 and checks it against INMET for the night of 31 Dec: "seco" (dry), no rain in either source; "chuva fraca" (light rain), rain in both and less than 1 mm; "leva guarda-chuva" (take an umbrella), rain in both and 1 mm or more; "pode pingar" (it may drizzle), the sources disagree. Each city shows the millimetres and the wettest hour or, with no rain, the temperature at midnight. The order runs from driest to wettest, by millimetres and, in a tie, by INMET. The caption names the capitals under an INMET warning at midnight.
 - The sound is synthesized by the code itself. In `reel.py`, the particles illustrate wind direction; they are not a simulated field.
 
 ### Guesthouses

@@ -297,18 +297,44 @@ class Satelite(unittest.TestCase):
 class Virada(unittest.TestCase):
     def test_criterio(self):
         casos = {(0, "Muitas nuvens"): "seco", (0, "Pancadas de chuva"): "pode pingar", (.4, "Poucas nuvens"): "pode pingar",
-                 (3, "Muitas nuvens"): "pode pingar", (.9, "Chuva isolada"): "pode pingar",
+                 (3, "Muitas nuvens"): "pode pingar", (.9, "Chuva isolada"): "chuva fraca",
                  (1, "Muitas nuvens com chuva"): "leva guarda-chuva"}
         for (mm, texto), esperado in casos.items():
             self.assertEqual(virada.resposta(mm, texto), esperado)
 
-    def test_ultima_cidade_e_abertura(self):
-        lista = [{"nome": n, "mm": mm, "resposta": r} for n, mm, r in
-                 (("A", 0, "seco"), ("B", 5, "leva guarda-chuva"), ("C", .3, "pode pingar"))]
+    def test_ordem_unica_e_abertura(self):
+        lista = [{"nome": n, "mm": mm, "inmet": x, "resposta": virada.resposta(mm, x)} for n, mm, x in
+                 (("A", 5, "Chuva"), ("B", 0, "Pancadas de chuva"), ("C", .3, "Nublado"), ("D", 0, "Nublado"),
+                  ("E", 0, "Chuva isolada"), ("F", .3, "Chuva isolada"))]
         ordem = virada.ordenar(lista)
-        self.assertEqual([c["nome"] for c in ordem], ["A", "C", "B"])
+        self.assertEqual("".join(c["nome"] for c in ordem), "DEBCFA")
         self.assertIn("ÚLTIMA", str(virada.abertura(ordem)))
-        self.assertIn("VAI CHOVER", str(virada.abertura(ordem[:2])))
+        self.assertIn("VAI CHOVER", str(virada.abertura(ordem[:-1])))
+
+    def test_dado_por_cidade(self):
+        inmet = {"4314902": {"31/12/2026": {"noite": {"resumo": "Chuva"}}}}
+        c = virada.avaliar("Porto Alegre", previsao(horas=30, chuva=lambda h: {24: .4, 25: .1}.get(h, 0)), inmet)
+        self.assertEqual(virada.dado(c), "0,5 mm, mais às 0h")
+        c = virada.avaliar("Porto Alegre", previsao(horas=30, chuva=0), inmet)
+        self.assertEqual(virada.dado(c), "26 °C à meia-noite")
+
+    def test_textos_cabem_na_area_livre(self):
+        liso = reel.Image.new("RGB", (1080, 1920), "#1C8C93")
+        for texto in ("88,8 mm, mais às 22h", "LEVA GUARDA-CHUVA", "PODE PINGAR", "FLORIANÓPOLIS"):
+            for dt in (0, .05, .1, .19, 1):
+                im = liso.copy()
+                virada.escrever(im, [(texto, "#FFFFFF")], 860, dt, 165)
+                a = virada.np.asarray(im).min(axis=2) > 200
+                self.assertLessEqual(a.any(axis=0).nonzero()[0].max(), 1016)
+
+    def test_avisos_na_janela(self):
+        def a(d, i, f, cod):
+            return {"descricao": d, "data_inicio": i[:10], "hora_inicio": i[11:], "data_fim": f[:10],
+                    "hora_fim": f[11:], "encerrado": False, "geocodes": cod}
+        r = virada.com_aviso({"hoje": [a("Tempestade", "2026-12-30 09:00", "2026-12-30 23:59", "4314902")], "futuro": [
+            a("Tempestade", "2027-01-01 00:00", "2027-01-01 23:59", "4106902,4205407"),
+            a("Onda de Calor", "2026-12-27 08:45", "2027-01-02 23:59", "3550308")]})
+        self.assertEqual(r, ["Florianópolis", "Curitiba"])
 
     def test_soma_das_22h_as_2h(self):
         inmet = {"4314902": {"31/12/2026": {"noite": {"resumo": "Chuva"}}}}
@@ -320,7 +346,7 @@ class Virada(unittest.TestCase):
     def test_legendas(self):
         g = datetime(2026, 12, 30, 14, 18)
         lst = [{"nome": "A", "mm": 0, "resposta": "seco"}]
-        for linhas, maximo in ((satelite.legenda(g, g), 3), (virada.legenda(lst, g), 4)):
+        for linhas, maximo in ((satelite.legenda(g, g), 3), (virada.legenda(lst, g, ["X", "Y", "Z"]), 4)):
             self.assertLessEqual(len(linhas), maximo)
             self.assertEqual(linhas[-1].count("#"), 5)
             self.assertNotRegex(linhas[-1], "flori")
