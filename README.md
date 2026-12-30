@@ -105,9 +105,11 @@ Uma data já registrada em `publicados.json`, ou presente nas legendas recentes 
 
 A publicação usa `graph.facebook.com` com o [Unified Login](https://developers.facebook.com/documentation/instagram-platform/content-publishing) da Meta. O token de usuário do sistema, na configuração padrão, não expira.
 
-`renovar_token.py` e o timer `shoregust-token` servem apenas a tokens do login antigo (`graph.instagram.com`), que vencem em 60 dias. Mantenha o timer desativado com o token atual.
+`renovar_token.py` serve apenas a tokens do login antigo (`graph.instagram.com`), que vencem em 60 dias.
 
-`card_reserva.py`, com o timer `shoregust-card` (18h40), é o plano B: se o card do dia seguinte não estiver no repositório, gera e envia. Não publica no Instagram nem atualiza as páginas. Ensaio: `python3 card_reserva.py --simular`.
+Se o GitHub Actions falhar, `python3 card_reserva.py` gera e envia o card do dia seguinte que faltar (`--simular` não envia nada).
+
+O agendamento diário vale até a data em `VALIDADE`, no `diario.yml`. Depois dela, só registra que venceu; a execução manual continua funcionando.
 
 ### Testes
 
@@ -227,9 +229,11 @@ A date already recorded in `publicados.json`, or found in the account's recent c
 
 Publishing uses `graph.facebook.com` with Meta's [Unified Login](https://developers.facebook.com/documentation/instagram-platform/content-publishing). The system user token does not expire in the default configuration.
 
-`renovar_token.py` and the `shoregust-token` timer only serve tokens from the old login (`graph.instagram.com`), which expire in 60 days. Keep the timer disabled with the current token.
+`renovar_token.py` only serves tokens from the old login (`graph.instagram.com`), which expire in 60 days.
 
-`card_reserva.py`, with the `shoregust-card` timer (18:40), is the fallback: if the next day's card is not in the repository, it generates and pushes it. It does not post to Instagram or update the pages. Dry run: `python3 card_reserva.py --simular`.
+If GitHub Actions fails, `python3 card_reserva.py` generates and pushes the next day's card if it is missing (`--simular` pushes nothing).
+
+The daily schedule is valid until the date in `VALIDADE`, in `diario.yml`. After that, it only records that it has expired; manual runs keep working.
 
 ### Tests
 

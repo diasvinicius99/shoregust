@@ -13,11 +13,31 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  VALIDADE: "2027-01-31" # último dia do agendamento; para renovar, mude só esta data
   CONTATO: ${{ vars.CONTATO }}
   AUTOR: Vinícius José Dias
 
 jobs:
+  validade:
+    runs-on: ubuntu-24.04
+    outputs:
+      vigente: ${{ steps.data.outputs.vigente }}
+    steps:
+      - id: data
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          hoje=$(TZ=America/Sao_Paulo date +%F)
+          if [[ "$EVENTO" == schedule && "$hoje" > "$VALIDADE" ]]; then
+            echo "::notice::Agendamento vencido em $VALIDADE. Nada foi gerado nem publicado."
+            echo "vigente=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "vigente=sim" >> "$GITHUB_OUTPUT"
+          fi
+
   gerar:
+    needs: validade
+    if: needs.validade.outputs.vigente == 'sim'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
