@@ -174,11 +174,11 @@ def pagina(cliente, r):
                      f'{i.upper()}</button>' for i in TEXTOS)
     return (f'<!DOCTYPE html>\n<html lang="pt"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<meta name="robots" content="noindex,nofollow"><title>{nome} · WINDWARD</title>'
+            f'<meta name="robots" content="noindex,nofollow"><title>{nome} · SHOREGUST</title>'
             f'<style>{CSS}</style></head><body data-dia="{r.get("dia", "")}">'
             f'<header><div><nav aria-label="Idioma, Language">{botoes}</nav><h1>{nome}</h1>{subtitulo}{junta(0)}</div></header>'
-            f'<main>{junta(1)}<footer>{junta(2)}<p>WINDWARD · '
-            f'<a href="https://www.instagram.com/windwardscience/" rel="noopener">@windwardscience</a></p></footer></main>'
+            f'<main>{junta(1)}<footer>{junta(2)}<p>SHOREGUST · '
+            f'<a href="https://www.instagram.com/shoregust/" rel="noopener">@shoregust</a></p></footer></main>'
             f'<script>{JS}</script></body></html>\n')
 
 
@@ -200,7 +200,7 @@ def main():
     a.destino.mkdir(parents=True, exist_ok=True)
     (a.destino / "index.html").write_text(
         '<!DOCTYPE html><html lang="pt"><meta charset="utf-8"><meta name="robots" content="noindex">'
-        '<title>WINDWARD</title><p><a href="https://www.instagram.com/windwardscience/">@windwardscience</a></p></html>\n')
+        '<title>SHOREGUST</title><p><a href="https://www.instagram.com/shoregust/">@shoregust</a></p></html>\n')
     for c in carregar():
         if not c["ativo"]:
             continue

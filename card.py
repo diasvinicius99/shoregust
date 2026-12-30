@@ -40,7 +40,7 @@ def virgula(x):
 
 def baixar(contato):
     log("previsão: baixando de api.met.no")
-    agente = f"windward/1.0 (github.com/diasvinicius99/windward; {contato})"
+    agente = f"shoregust/1.0 (github.com/diasvinicius99/shoregust; {contato})"
     pedido = urllib.request.Request(URL, headers={"User-Agent": agente})
     with urllib.request.urlopen(pedido, timeout=30) as r:
         return json.load(r)
@@ -112,7 +112,7 @@ def desenhar(r, destino):
     d = ImageDraw.Draw(im)
     M = 72
     d.rectangle((0, 0, 1080, 396), fill=AZUL)
-    d.text((M, 56), "WINDWARD", font=fonte(30, True), fill="#F4C95D")
+    d.text((M, 56), "SHOREGUST", font=fonte(30, True), fill="#F4C95D")
     dt = data_curta(r["dia"])
     d.text((1080 - M - d.textlength(dt, font=fonte(30)), 56), dt, font=fonte(30), fill="white")
     d.text((M, 120), f"Vento {SETORES[r['setor']]}", font=fonte(82, True), fill="white")

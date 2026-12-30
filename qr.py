@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 from card import fonte
 from clientes import carregar, endereco
 
-DESTINO = Path.home() / "GoogleDrive/01_TRABALHO/WINDWARD/02_CARTAZES"
+DESTINO = Path.home() / "GoogleDrive/01_TRABALHO/SHOREGUST/02_CARTAZES"
 L, A = 1748, 2480  # A5 a 300 dpi
 
 
@@ -47,7 +47,7 @@ def cartaz(nome, url):
     def centro(y, texto, f, cor):
         d.text(((L - d.textlength(texto, font=f)) / 2, y), texto, font=f, fill=cor)
     d.rectangle((0, 0, L, 620), fill=AZUL)
-    centro(110, "WINDWARD", fonte(52, True), "#F4C95D")
+    centro(110, "SHOREGUST", fonte(52, True), "#F4C95D")
     ls, f, tam = nome_ajustado(d, nome)
     y = 370 - len(ls) * tam * 0.6
     for i, texto in enumerate(ls):
@@ -68,7 +68,7 @@ def cartaz(nome, url):
     centro(y, "Aponte a câmera · Apunte la cámara · Scan me", fonte(48, True), AZUL)
     centro(y + 76, url.removeprefix("https://"), fonte(38), "#52697A")
     centro(A - 170, "Previsão atualizada todos os dias. Siga os guarda-vidas.", fonte(38), "#52697A")
-    centro(A - 112, "Dados: MET Norway (CC BY 4.0), adaptados. @windwardscience", fonte(34), "#52697A")
+    centro(A - 112, "Dados: MET Norway (CC BY 4.0), adaptados. @shoregust", fonte(34), "#52697A")
     return im
 
 
@@ -84,7 +84,7 @@ def main():
         raise SystemExit(f"pasta inexistente: {a.destino}")
     saida = a.destino / f"cartaz_{a.slug}.pdf"
     cartaz(cliente["nome"], endereco(a.slug)).save(
-        saida, "PDF", resolution=300, quality=95, title=f"Cartaz {cliente['nome']}", author="WINDWARD")
+        saida, "PDF", resolution=300, quality=95, title=f"Cartaz {cliente['nome']}", author="SHOREGUST")
     print(f"[{datetime.now():%H:%M:%S}] {saida}")
 
 

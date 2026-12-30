@@ -150,7 +150,7 @@ class Contagem:
             else:
                 escrever(im, [("FALTOU A SUA?", BRANCO), ("COMENTA", AMARELO)], 300, s - FIM, 190)
                 if s >= ASSINA:
-                    escrever(im, [("@windwardscience", BRANCO)], 680, s - ASSINA, 100)
+                    escrever(im, [("@shoregust", BRANCO)], 680, s - ASSINA, 100)
         escrever(im, [("previsão, pode mudar", BRANCO)], 1100, tam=48, peso="ExtraBold")
         creditos(im, [CREDITO, "Conferência: INMET"])
         return im

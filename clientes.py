@@ -4,7 +4,7 @@ import tomllib
 from pathlib import Path
 
 CAMPOS = {"slug": str, "nome": str, "ativo": bool}
-SITE = "https://diasvinicius99.github.io/windward"
+SITE = "https://diasvinicius99.github.io/shoregust"
 
 
 def carregar(arquivo=Path(__file__).resolve().parent / "clientes.toml"):

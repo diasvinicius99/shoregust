@@ -30,7 +30,7 @@ from reel import baixar
 Image.MAX_IMAGE_PIXELS = None  # as imagens do setor têm 31 megapixels
 GOES = "https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/ssa/GEOCOLOR/"
 MET = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={}&lon={}"
-AGENTE = "windward-reel/1.0"
+AGENTE = "shoregust-reel/1.0"
 
 # De sul para norte: (latitude, longitude). Lages entra só se faltar outra.
 CIDADES = {"Torres": (-29.34, -49.73), "Criciúma": (-28.68, -49.37), "Lages": (-27.82, -50.33),
@@ -262,7 +262,7 @@ class Filme:
             im = self.tratar(self.satelite(s - T, self.janela(s - T)))
             escrever(im, [("EU AVISO", BRANCO), ("QUANDO VIRAR.", AMARELO)], 300, s - FIM)
             if s >= ASSINA:
-                escrever(im, [("@windwardscience", BRANCO)], 600, s - ASSINA, 100)
+                escrever(im, [("@shoregust", BRANCO)], 600, s - ASSINA, 100)
         elif s >= CORTE:
             im = self.cidade(s)
         else:

@@ -1,10 +1,10 @@
-# windward
+# shoregust
 
 [Português](#português) | [English](#english)
 
 ## Português
 
-Previsão diária de vento para as praias de Florianópolis: card para o Instagram [@windwardscience](https://www.instagram.com/windwardscience/) e uma página para cada hospedagem cadastrada.
+Previsão diária de vento para as praias de Florianópolis: card para o Instagram [@shoregust](https://www.instagram.com/shoregust/) e uma página para cada hospedagem cadastrada.
 
 ### Funcionamento
 
@@ -88,7 +88,7 @@ nome = "Pousada Exemplo"
 ativo = true
 ```
 
-Com `ativo = false`, a página deixa de existir na atualização seguinte. Demonstração: [Pousada Exemplo](https://diasvinicius99.github.io/windward/p/pousada-exemplo/).
+Com `ativo = false`, a página deixa de existir na atualização seguinte. Demonstração: [Pousada Exemplo](https://diasvinicius99.github.io/shoregust/p/pousada-exemplo/).
 
 ### Configuração no GitHub
 
@@ -133,7 +133,7 @@ Código distribuído sob a licença MIT. Copyright © 2026 Vinícius José Dias.
 
 ## English
 
-Daily wind forecast for the beaches of Florianópolis, Brazil: a card for Instagram [@windwardscience](https://www.instagram.com/windwardscience/) and one page for each registered guesthouse. Commands, options and messages are in Portuguese.
+Daily wind forecast for the beaches of Florianópolis, Brazil: a card for Instagram [@shoregust](https://www.instagram.com/shoregust/) and one page for each registered guesthouse. Commands, options and messages are in Portuguese.
 
 ### How it works
 
@@ -208,7 +208,7 @@ python3 reel.py boia                # offshore wind and safety
 
 ### Guesthouses
 
-The list lives in `clientes.toml`, which is public and accepts only three fields: `slug`, `nome` (name) and `ativo` (active). With `ativo = false`, the page is gone after the next update. Demo: [Pousada Exemplo](https://diasvinicius99.github.io/windward/p/pousada-exemplo/).
+The list lives in `clientes.toml`, which is public and accepts only three fields: `slug`, `nome` (name) and `ativo` (active). With `ativo = false`, the page is gone after the next update. Demo: [Pousada Exemplo](https://diasvinicius99.github.io/shoregust/p/pousada-exemplo/).
 
 ### GitHub settings
 

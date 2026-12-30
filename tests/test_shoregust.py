@@ -168,7 +168,7 @@ class Publicar(unittest.TestCase):
 
     def test_exige_id_numerico_da_conta(self):
         self.assertTrue(publicar.API.startswith("https://graph.facebook.com/v"))
-        for conta in ("", "windwardscience"):
+        for conta in ("", "shoregust"):
             with tempfile.TemporaryDirectory() as t, mock.patch.object(publicar, "chamar") as api:
                 raiz = self.preparar(t)
                 with self.assertRaises(SystemExit):

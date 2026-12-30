@@ -33,13 +33,13 @@ CORES = {"abrigada": "#56D0D6", "lateral": "#C4CDD2", "exposta": "#FF8576"}
 ESMAECER = 0.2  # s
 NORDESTE, SUL = 45, 180
 EXEMPLOS = ("Jurerê", "Ingleses", "Pântano do Sul")
-DRIVE = Path.home() / "GoogleDrive/01_TRABALHO/WINDWARD/03_REELS"
+DRIVE = Path.home() / "GoogleDrive/01_TRABALHO/SHOREGUST/03_REELS"
 
 
 # Conteúdo -----------------------------------------------------------------
 
 def baixar(url, contato=None):
-    agente = "windward-reel/1.0" + (f" ({contato})" if contato else "")
+    agente = "shoregust-reel/1.0" + (f" ({contato})" if contato else "")
     pedido = urllib.request.Request(url, headers={"User-Agent": agente})
     with urllib.request.urlopen(pedido, timeout=40) as r:
         return json.load(r)
@@ -242,7 +242,7 @@ class Cena:
             self.boia(im, t)
         contorno = {"stroke_width": 3, "stroke_fill": "#0C3348"}
         y = SEGURA[3] - 52
-        d.text((SEGURA[0], y), "@windwardscience", font=fonte(38, True), fill=AMARELO, **contorno)
+        d.text((SEGURA[0], y), "@shoregust", font=fonte(38, True), fill=AMARELO, **contorno)
         creditos = self.r.get("creditos", [])
         for i, x in enumerate(creditos):
             d.text((SEGURA[0], y - 10 - 34 * (len(creditos) - i)), x, font=fonte(27), fill=BRANCO, **contorno)

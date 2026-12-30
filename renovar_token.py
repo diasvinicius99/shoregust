@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 ARQUIVO = Path.home() / "Documentos/tokens.txt"
-REPO = "diasvinicius99/windward"
+REPO = "diasvinicius99/shoregust"
 LINHA = re.compile(r"^([ \t]*instagram:[ \t]*)(\S+)", re.M | re.I)
 
 

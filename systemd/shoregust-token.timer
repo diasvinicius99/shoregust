@@ -1,5 +1,5 @@
 [Unit]
-Description=Renovação semanal do token do Instagram do WINDWARD
+Description=Renovação semanal do token do Instagram do SHOREGUST
 
 [Timer]
 OnCalendar=Mon 10:00

@@ -1,8 +1,0 @@
-[Unit]
-Description=Renova o token do Instagram do WINDWARD
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/python3 %h/projetos/windward/renovar_token.py
