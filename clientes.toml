@@ -1,0 +1,7 @@
+# Arquivo público: somente slug, nome da hospedagem e ativo (true ou false).
+# Nenhum dado pessoal, contato ou pagamento.
+
+[[cliente]]
+slug = "pousada-exemplo"
+nome = "Pousada Exemplo"
+ativo = true

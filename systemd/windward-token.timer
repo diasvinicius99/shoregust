@@ -1,0 +1,10 @@
+[Unit]
+Description=Renovação semanal do token do Instagram do WINDWARD
+
+[Timer]
+OnCalendar=Mon 10:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

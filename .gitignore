@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Gerados a cada execução
+saida/
+site/
+*.pdf
+
+# Credenciais
+.env
+.env.*
+*.token
+tokens.txt
+
+# Sistema e editores
+.DS_Store
+*.swp
+*~

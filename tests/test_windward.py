@@ -1,0 +1,236 @@
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ))
+
+import card
+import clientes
+import paginas
+import praias
+import publicar
+import qr
+import renovar_token
+
+DIA = "2026-12-31"
+
+
+def previsao(vento=5.0, direcao=180.0, chuva=0.1, horas=24):
+    """Resposta sintética da MET Norway, a partir da 0h de Brasília."""
+    t0 = datetime(2026, 12, 31, 3, tzinfo=timezone.utc)
+    f = lambda v, h: v(h) if callable(v) else v
+    return {"properties": {"timeseries": [
+        {"time": f"{t0 + timedelta(hours=h):%Y-%m-%dT%H:%M:%SZ}", "data": {
+            "instant": {"details": {"air_temperature": 20 + h / 4, "wind_from_direction": f(direcao, h),
+                                    "wind_speed": f(vento, h)}},
+            "next_1_hours": {"details": {"precipitation_amount": f(chuva, h)}}}}
+        for h in range(horas)]}}
+
+
+def resumo(**k):
+    return card.resumir(card.ler(previsao(**k)), DIA)
+
+
+class Praias(unittest.TestCase):
+    def test_limites_das_classes(self):
+        self.assertEqual(len(praias.PRAIAS), 19)
+        self.assertEqual(praias.classe("Pântano do Sul", 180), "exposta")
+        self.assertEqual(praias.classe("Pântano do Sul", 120), "exposta")
+        self.assertEqual(praias.classe("Pântano do Sul", 119), "lateral")
+        self.assertEqual(praias.classe("Pântano do Sul", 60), "abrigada")
+        self.assertEqual(praias.classe("Pântano do Sul", 61), "lateral")
+
+    def test_diferenca_cruza_o_norte(self):
+        self.assertEqual(praias.diferenca("Jurerê", 350), 14)
+
+    def test_setores(self):
+        self.assertEqual([praias.setor(g) for g in (0, 359, 22.5, 180, 337.4)], [0, 0, 1, 4, 7])
+
+
+class Card(unittest.TestCase):
+    def test_resumo_em_hora_de_brasilia(self):
+        r = resumo(vento=lambda h: 10 if h == 16 else 5)
+        self.assertEqual((r["pico"], r["hora_pico"], r["setor"], r["estado"]), (36, 16, 4, "ok"))
+        self.assertEqual([h for h, _ in r["horas"]], list(range(8, 20)))
+        self.assertEqual((len(r["abrigadas"]), len(r["expostas"])), (4, 3))
+        self.assertEqual(r["chuva"], 2.4)
+
+    def test_media_vetorial_no_norte(self):
+        r = resumo(direcao=lambda h: 350 if h % 2 else 10)
+        self.assertEqual(r["setor"], 0)
+        self.assertFalse(r["variavel"])
+
+    def test_direcao_variavel(self):
+        self.assertTrue(resumo(direcao=lambda h: 0 if h < 14 else 180)["variavel"])
+
+    def test_trava(self):
+        self.assertEqual(resumo(vento=60 / 3.6)["estado"], "trava")
+        self.assertEqual(resumo(vento=59 / 3.6)["estado"], "ok")
+        self.assertEqual(resumo(chuva=lambda h: 50 if h == 2 else 0)["estado"], "trava")
+        self.assertEqual(resumo(chuva=lambda h: 49 if h == 2 else 0)["estado"], "ok")
+        self.assertEqual(resumo(vento=lambda h: 17 if h == 22 else 5)["estado"], "trava")
+
+    def test_previsao_incompleta(self):
+        with self.assertRaises(SystemExit):
+            resumo(horas=20)
+
+    def executar(self, raiz, bruto):
+        (raiz / "p.json").write_text(json.dumps(bruto))
+        args = ["card.py", "--json", str(raiz / "p.json"), "--dia", DIA, "--raiz", str(raiz)]
+        with mock.patch.object(sys, "argv", args), mock.patch.dict(os.environ), \
+                contextlib.redirect_stdout(io.StringIO()):
+            os.environ.pop("GITHUB_OUTPUT", None)
+            card.main()
+
+    def test_arquivos_do_card(self):
+        with tempfile.TemporaryDirectory() as t:
+            raiz = Path(t)
+            self.executar(raiz, previsao())
+            with card.Image.open(raiz / "cards" / f"{DIA}.jpg") as im:
+                self.assertEqual((im.size, im.format), ((1080, 1350), "JPEG"))
+            texto = (raiz / "cards" / f"{DIA}.txt").read_text()
+            self.assertIn(card.CREDITO, texto)
+            self.assertIn("31/12/2026", texto.split("\n")[0])
+            self.assertNotRegex(texto, "[\u2013\u2014]")
+
+    def test_trava_nao_gera_card(self):
+        with tempfile.TemporaryDirectory() as t:
+            raiz = Path(t)
+            self.executar(raiz, previsao(vento=20))
+            self.assertEqual(list((raiz / "cards").iterdir()), [])
+            self.assertIn("72 km/h", (raiz / "saida/aviso.md").read_text())
+
+    def test_falha_descarta_previsao_anterior(self):
+        with tempfile.TemporaryDirectory() as t:
+            raiz = Path(t)
+            self.executar(raiz, previsao())
+            with self.assertRaises(SystemExit):
+                self.executar(raiz, previsao(horas=5))
+            self.assertEqual(paginas.ler_previsao(raiz / "saida/previsao.json"), {"estado": "falha"})
+
+
+class Publicar(unittest.TestCase):
+    def executar(self, raiz, ambiente, *extra):
+        args = ["publicar.py", "--dia", DIA, "--imagem", "https://x/i.jpg", "--raiz", str(raiz), *extra]
+        with mock.patch.object(sys, "argv", args), mock.patch.dict(os.environ, ambiente), \
+                mock.patch.object(publicar, "conferir_imagem"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            publicar.main()
+
+    def preparar(self, t):
+        raiz = Path(t)
+        (raiz / "cards").mkdir()
+        (raiz / "cards" / f"{DIA}.txt").write_text("legenda 31/12/2026\n")
+        return raiz
+
+    def test_ensaio_e_o_padrao(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(publicar, "chamar") as api:
+            raiz = self.preparar(t)
+            self.executar(raiz, {"PUBLICAR": "", "IG_TOKEN": "x"})
+            self.executar(raiz, {"PUBLICAR": "sim", "IG_TOKEN": "x"}, "--ensaio")
+            api.assert_not_called()
+            self.assertFalse((raiz / "publicados.json").exists())
+
+    def test_publica_uma_vez(self):
+        chamadas = []
+
+        def api(caminho, token, dados=None, **consulta):
+            chamadas.append(caminho)
+            return {"me": {"user_id": "1", "username": "u"}, "me/media": {"data": []}, "1/media": {"id": "2"},
+                    "2": {"status_code": "FINISHED"}, "1/media_publish": {"id": "3"}}[caminho]
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(publicar, "chamar", api):
+            raiz = self.preparar(t)
+            for _ in range(2):
+                self.executar(raiz, {"PUBLICAR": "sim", "IG_TOKEN": "x"})
+            self.assertEqual(chamadas.count("1/media_publish"), 1)
+            self.assertEqual(json.loads((raiz / "publicados.json").read_text()), {DIA: "3"})
+
+    def test_reconhece_data_ja_na_conta(self):
+        with mock.patch.object(publicar, "chamar", return_value={"data": [{"caption": "Vento: 31/12/2026\nx"}]}):
+            self.assertTrue(publicar.ja_publicada(DIA, {}, "x"))
+            self.assertFalse(publicar.ja_publicada("2027-01-01", {}, "x"))
+
+    def test_erro_no_processamento(self):
+        resp = [{"user_id": "1", "username": "u"}, {"id": "2"}, {"status_code": "ERROR"}]
+        with mock.patch.object(publicar, "chamar", side_effect=resp), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            publicar.publicar("u", "l", "x")
+
+
+class Paginas(unittest.TestCase):
+    CLIENTE = {"slug": "x", "nome": "Pousada <Sol> & Mar", "ativo": True}
+
+    def test_pagina_valida(self):
+        h = paginas.pagina(self.CLIENTE, resumo() | {"gerado": "2026-12-30 18:17"})
+        for s in ("noindex", 'data-dia="2026-12-31"', "Pousada &lt;Sol&gt; &amp; Mar", "Vento sul", "Viento del sur",
+                  "Wind from the south", paginas.IMA, "MET Norway (CC BY 4.0)", "31/12/2026", "Thursday, 31 Dec 2026"):
+            self.assertIn(s, h)
+        self.assertNotRegex(h, "[\u2013\u2014]")
+        self.assertLess(len(h.encode()), 30000)
+
+    def test_trava_e_falha_sem_previsao(self):
+        trava = paginas.pagina(self.CLIENTE, resumo(vento=20) | {"gerado": "2026-12-30 18:17"})
+        falha = paginas.pagina(self.CLIENTE, {"estado": "falha"})
+        for h in (trava, falha):
+            self.assertIn(paginas.DEFESA, h)
+            self.assertNotIn("Mais abrigadas", h)
+        self.assertIn("Tempo severo previsto", trava)
+        self.assertIn("Previsão indisponível", falha)
+
+    def test_idiomas_completos(self):
+        chaves = {i: set(t) for i, t in paginas.TEXTOS.items()}
+        self.assertEqual(chaves["pt"], chaves["es"])
+        self.assertEqual(chaves["pt"], chaves["en"])
+
+
+class Clientes(unittest.TestCase):
+    def ler(self, texto):
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "c.toml").write_text(texto)
+            return clientes.carregar(Path(t) / "c.toml")
+
+    def test_arquivo_do_repositorio(self):
+        self.assertIn("pousada-exemplo", [c["slug"] for c in clientes.carregar()])
+
+    def test_recusa_dado_extra_e_slug_invalido(self):
+        base = '[[cliente]]\nslug="{}"\nnome="A"\nativo=true\n'
+        self.assertEqual(len(self.ler(base.format("a-1"))), 1)
+        for ruim in (base.format("a") + 'telefone="1"\n', base.format("../a"), base.format("a") * 2):
+            with self.assertRaises(SystemExit):
+                self.ler(ruim)
+
+
+class Cartaz(unittest.TestCase):
+    def test_tamanho_a5(self):
+        for nome in ("Sol", "Pousada Residencial Recanto das Gaivotas da Armação"):
+            self.assertEqual(qr.cartaz(nome, clientes.endereco("x")).size, (1748, 2480))
+
+
+class Token(unittest.TestCase):
+    def test_renova_so_a_linha_do_instagram(self):
+        with tempfile.TemporaryDirectory() as t:
+            arq = Path(t) / "tokens.txt"
+            arq.write_text("outro: abc\ninstagram: velho\nfim: z\n")
+            saida = io.StringIO()
+            with mock.patch.object(sys, "argv", ["r", "--arquivo", str(arq)]), \
+                    mock.patch.object(renovar_token, "renovar", return_value=("novo", 5184000)), \
+                    mock.patch.object(renovar_token.shutil, "which", return_value="gh"), \
+                    mock.patch.object(renovar_token.subprocess, "run") as run, contextlib.redirect_stdout(saida):
+                run.return_value.returncode = 0
+                renovar_token.main()
+            self.assertEqual(arq.read_text(), "outro: abc\ninstagram: novo\nfim: z\n")
+            self.assertEqual(arq.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(run.call_args.kwargs["input"], "novo")
+            self.assertNotIn("novo", " ".join(run.call_args.args[0]) + saida.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
