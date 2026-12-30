@@ -1,26 +1,30 @@
 #!/usr/bin/env python3
 """Gera Reels (MP4 1080x1920, 30 fps, sem áudio) com vento sobre a Ilha de Santa Catarina.
 
-uso: python3 reel.py {virada,vira_vento,boia} [--destino PASTA] [--json arquivo]
+uso: python3 reel.py {virada,vira_vento,boia} [--destino PASTA]
 
+"virada" baixa a previsão mais recente da MET Norway e do INMET a cada execução.
 Saídas: NOME.mp4, NOME.jpg (capa, igual ao primeiro quadro) e NOME.txt (legenda).
+Se a pasta 03_REELS do Drive existir, recebe uma cópia dos três arquivos.
 Requer python3-pil, python3-numpy e ffmpeg.
 """
 import argparse
 import json
 import math
 import os
+import shutil
 import subprocess
+import urllib.request
 from datetime import datetime
 from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw  # noqa: F401
+from PIL import Image, ImageChops, ImageDraw  # noqa: F401 (usado nos testes)
 
-from card import BRT, CREDITO, LIMITE_CHUVA, LIMITE_VENTO, baixar, etiqueta, fonte, ler, log, virgula
+from card import BRT, CREDITO, LIMITE_CHUVA, LIMITE_VENTO, URL, etiqueta, fonte, ler, log, virgula
 from ilha import CONTINENTE, ILHA, POSICOES
-from praias import PRAIAS, SETORES, classe, setor
+from praias import SETORES, classe, setor
 
 L, A, FPS = 1080, 1920, 30
 # Texto somente nesta caixa: fora dela, a interface do Instagram pode cobrir.
@@ -30,17 +34,34 @@ BRANCO, AMARELO = "#FFFFFF", "#F4C95D"
 CORES = {"abrigada": "#56D0D6", "lateral": "#C4CDD2", "exposta": "#FF8576"}
 ESMAECER = 0.2  # s
 NORDESTE, SUL = 45, 180
+EXEMPLOS = ("Jurerê", "Ingleses", "Pântano do Sul")
+INMET = "https://apiprevmet3.inmet.gov.br/previsao/4205407"
+DRIVE = Path.home() / "GoogleDrive/01_TRABALHO/WINDWARD/03_REELS"
 
 
 # Conteúdo -----------------------------------------------------------------
 
-def contagem(vento):
-    classes = [classe(p, vento) for p in PRAIAS]
-    return {c: classes.count(c) for c in CORES}
+def baixar(url, contato=None):
+    agente = "windward-reel/1.0" + (f" ({contato})" if contato else "")
+    pedido = urllib.request.Request(url, headers={"User-Agent": agente})
+    with urllib.request.urlopen(pedido, timeout=40) as r:
+        return json.load(r)
 
 
-def mudam():
-    return sum(classe(p, NORDESTE) != classe(p, SUL) for p in PRAIAS)
+def noite_inmet(previsao):
+    """Texto do INMET para a noite de 31/12. Sem ele, o vídeo não é gerado."""
+    try:
+        return previsao["4205407"]["31/12/2026"]["noite"]["resumo"]
+    except (KeyError, TypeError):
+        raise SystemExit("INMET sem previsão para a noite de 31/12: vídeo não gerado")
+
+
+def exemplos(vento):
+    """Linhas da tela com as praias de exemplo agrupadas por classe."""
+    grupos = {}
+    for p in EXEMPLOS:
+        grupos.setdefault(classe(p, vento), []).append(p)
+    return [(f"{', '.join(ps)}: {c}{'s' if len(ps) > 1 else ''}", CORES[c]) for c, ps in grupos.items()]
 
 
 def nuvens(pct):
@@ -53,7 +74,9 @@ def tela(ini, fim, *linhas):
     return {"ini": ini, "fim": fim, "linhas": linhas}
 
 
-def virada(bruto):
+def virada(fontes):
+    bruto, resumo = fontes["met"], noite_inmet(fontes["inmet"])
+    pancada = any(x in resumo.lower() for x in ("pancada", "trovoada"))
     horas = ler(bruto)
     ano = 2026
     try:
@@ -72,17 +95,25 @@ def virada(bruto):
         resposta = (f"{inicio}: {virgula(chuva)} mm", "das 21h às 2h")
     ceu, vento = nuvens(meia["nuvens"]), SETORES[setor(meia["dir"])]
     g = datetime.fromisoformat(bruto["properties"]["meta"]["updated_at"].replace("Z", "+00:00")).astimezone(BRT)
+    telas = [
+        (2.3, ("Vai chover", BRANCO), ("na virada", AMARELO), ("em Floripa?", BRANCO)),
+        (2.2, (resposta[0], AMARELO), (resposta[1], BRANCO)),
+        (1.8, ("Meia-noite:", BRANCO), (f"{meia['temp']:.0f} °C, {ceu}", AMARELO)),
+        (1.6, (f"Vento {vento}", BRANCO), (f"de {meia['vento']:.0f} km/h", AMARELO)),
+        (1.9, (f"Atualizada {g:%d/%m}, {g:%Hh%M}", BRANCO), ("A previsão pode mudar", AMARELO)),
+    ]
+    creditos = ["Dados: MET Norway", "(CC BY 4.0), adaptados"]
+    aviso = ""
+    if pancada:
+        telas.insert(2, (2.2, ("Pancada isolada", AMARELO), ("ainda é possível", BRANCO)))
+        creditos.append("Pancadas: INMET")
+        aviso = " Pancada isolada ainda é possível, segundo o INMET."
+    fins = [round(sum(x[0] for x in telas[:i + 1]), 1) for i in range(len(telas))]
     return {
-        "duracao": 11.5, "azimutes": [(0, meia["dir"])], "credito": True,
-        "telas": [
-            tela(0, 2.6, ("Vai chover", BRANCO), ("na virada", AMARELO), ("em Floripa?", BRANCO)),
-            tela(2.6, 5.2, (resposta[0], AMARELO), (resposta[1], BRANCO)),
-            tela(5.2, 7.3, ("Meia-noite:", BRANCO), (f"{meia['temp']:.0f} °C, {ceu}", AMARELO)),
-            tela(7.3, 9.2, (f"Vento {vento}", BRANCO), (f"de {meia['vento']:.0f} km/h", AMARELO)),
-            tela(9.2, 11.5, (f"Atualizada {g:%d/%m}, {g:%Hh%M}", BRANCO), ("A previsão pode mudar", AMARELO)),
-        ],
+        "duracao": fins[-1], "azimutes": [(0, meia["dir"])], "creditos": creditos,
+        "telas": [tela(ini, fim, *x[1:]) for ini, fim, x in zip([0] + fins, fins, telas)],
         "legenda": [
-            f"Vai chover na virada em Floripa? {resposta[0]} {resposta[1]}.",
+            f"Vai chover na virada em Floripa? {resposta[0]} {resposta[1]}.{aviso}",
             f"Meia-noite: {meia['temp']:.0f} °C, {ceu} e vento {vento} de {meia['vento']:.0f} km/h.",
             f"Previsão atualizada em {g:%d/%m às %Hh%M}. Pode mudar. {CREDITO}.",
             "#florianopolis #reveillon #virada #previsaodotempo #chuva"],
@@ -90,26 +121,21 @@ def virada(bruto):
 
 
 def vira_vento(_):
-    ne, sul, n, total = contagem(NORDESTE), contagem(SUL), mudam(), len(PRAIAS)
-    nomes = {"abrigada": "abrigadas", "lateral": "laterais", "exposta": "expostas"}
-    def lista(c):
-        return [(f"{v} {nomes[k]}", CORES[k]) for k, v in c.items()]
-    cn, cs = classe("Jurerê", NORDESTE), classe("Jurerê", SUL)
     return {
         # Giro pelo norte e oeste, como na passagem de frente fria; volta pelo leste.
-        "duracao": 11, "azimutes": [(0, 45), (4.9, 45), (5.7, -180), (10, -180), (10.9, -315)],
-        "praias": [(5.3, 5.6), (10.4, 10.7)], "destaque": ("Jurerê", 8.1, 10.8),
+        "duracao": 11.5, "azimutes": [(0, 45), (5.3, 45), (6.1, -180), (10.4, -180), (11.3, -315)],
+        "praias": [(5.7, 6), (10.8, 11.1)],
         "telas": [
-            tela(0, 2.8, ("O vento vira:", BRANCO), (f"{n} de {total} praias", AMARELO), ("mudam", BRANCO)),
-            tela(2.8, 5.4, ("Nordeste:", BRANCO), *lista(ne)),
-            tela(5.4, 8.1, ("Sul:", BRANCO), *lista(sul)),
-            tela(8.1, 11, ("Jurerê:", BRANCO), (f"{cn} no nordeste,", CORES[cn]), (f"{cs} no sul", CORES[cs])),
+            tela(0, 2.8, ("Praia boa ontem,", BRANCO), ("ruim hoje?", BRANCO), ("Foi o vento.", AMARELO)),
+            tela(2.8, 5.8, ("Nordeste:", BRANCO), *exemplos(NORDESTE)),
+            tela(5.8, 8.9, ("Sul:", BRANCO), *exemplos(SUL)),
+            tela(8.9, 11.5, ("Olhe o vento", AMARELO), ("antes de sair", BRANCO)),
         ],
         "legenda": [
-            f"Quando o vento passa de nordeste para sul, {n} de {total} praias de Florianópolis mudam de classe.",
-            f"Nordeste: {ne['abrigada']} abrigadas e {ne['exposta']} expostas. Sul: {sul['abrigada']} abrigadas e {sul['exposta']} expostas.",
-            "Antes de sair, veja de onde vem o vento. Abrigo do vento não garante mar calmo.",
-            f"#florianopolis #praiasdefloripa #vento #praia {etiqueta('Jurerê')}"],
+            "Praia boa ontem, ruim hoje? Foi o vento.",
+            "Com nordeste, Jurerê e Ingleses ficam expostas e Pântano do Sul, abrigada. Com sul, é o contrário.",
+            "Olhe o vento antes de sair. Abrigo do vento não garante mar calmo.",
+            " ".join(["#florianopolis", "#praiasdefloripa"] + [etiqueta(p) for p in EXEMPLOS])],
     }
 
 
@@ -240,17 +266,11 @@ class Cena:
     def pontos(self, d, t):
         (a, b), (c, e) = self.r["praias"]
         peso = float(np.clip((t - a) / (b - a), 0, 1) - np.clip((t - c) / (e - c), 0, 1))
-        nome, ini, fim = self.r["destaque"]
-        for p, xy in zip(POSICOES, projetar(list(POSICOES.values()), self.zoom)):
+        for p, xy in zip(EXEMPLOS, projetar([POSICOES[p] for p in EXEMPLOS], self.zoom)):
             cores = [np.array([int(CORES[classe(p, v)][i:i + 2], 16) for i in (1, 3, 5)]) for v in (NORDESTE, SUL)]
             cor = tuple(int(v) for v in cores[0] * (1 - peso) + cores[1] * peso)
-            raio = 13 + (4 * math.sin(math.pi * peso) if cores[0].tolist() != cores[1].tolist() else 0)
-            if p == nome:
-                f = float(np.clip(min((t - ini) / .3, (fim - t) / .3), 0, 1))
-                if f > 0:
-                    q = raio + 18 * f
-                    d.ellipse((xy[0] - q, xy[1] - q, xy[0] + q, xy[1] + q), outline=AMARELO, width=6)
-            d.ellipse((xy[0] - raio, xy[1] - raio, xy[0] + raio, xy[1] + raio), fill=cor, outline=MAR, width=3)
+            raio = 24 + 8 * math.sin(math.pi * peso)
+            d.ellipse((xy[0] - raio, xy[1] - raio, xy[0] + raio, xy[1] + raio), fill=cor, outline=BRANCO, width=5)
 
     def boia(self, im, t):
         ini, fim = self.r["boia"]
@@ -285,9 +305,9 @@ class Cena:
         contorno = {"stroke_width": 3, "stroke_fill": "#0C3348"}
         y = SEGURA[3] - 52
         d.text((SEGURA[0], y), "@windwardscience", font=fonte(38, True), fill=AMARELO, **contorno)
-        if self.r.get("credito"):
-            for i, x in enumerate(("Dados: MET Norway", "(CC BY 4.0), adaptados")):
-                d.text((SEGURA[0], y - 78 + i * 34), x, font=fonte(27), fill=BRANCO, **contorno)
+        creditos = self.r.get("creditos", [])
+        for i, x in enumerate(creditos):
+            d.text((SEGURA[0], y - 10 - 34 * (len(creditos) - i)), x, font=fonte(27), fill=BRANCO, **contorno)
         for i in range(len(self.r["telas"])):
             op = self.opacidade(i, t)
             if op > 0:
@@ -333,16 +353,24 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("video", choices=VIDEOS)
     a.add_argument("--destino", type=Path, default=Path(__file__).resolve().parent / "reels")
-    a.add_argument("--json", help="usa uma previsão já baixada (virada)")
-    a.add_argument("--contato", default=os.environ.get("CONTATO"))
+    a.add_argument("--json", type=Path, help="previsão da MET Norway já baixada (virada)")
+    a.add_argument("--inmet", type=Path, help="previsão do INMET já baixada (virada)")
+    a.add_argument("--contato", default=os.environ.get("CONTATO"), help="identificação na MET Norway")
     a = a.parse_args()
-    bruto = None
+    fontes = {}
     if a.video == "virada":
-        if not a.json and not a.contato:
-            raise SystemExit("informe --contato ou a variável CONTATO (exigência da MET Norway)")
-        bruto = json.loads(Path(a.json).read_text()) if a.json else baixar(a.contato)
+        for nome, arquivo, url, contato in (("met", a.json, URL, a.contato), ("inmet", a.inmet, INMET, None)):
+            try:
+                fontes[nome] = json.loads(arquivo.read_text()) if arquivo else baixar(url, contato)
+            except (OSError, ValueError) as e:
+                raise SystemExit(f"{nome.upper()} não respondeu ({e}): vídeo não gerado")
+        log(f"INMET, noite de 31/12: {noite_inmet(fontes['inmet'])}")
     a.destino.mkdir(parents=True, exist_ok=True)
-    gravar(a.video, VIDEOS[a.video](bruto), a.destino)
+    gravar(a.video, VIDEOS[a.video](fontes), a.destino)
+    if DRIVE.is_dir() and DRIVE.resolve() != a.destino.resolve():
+        for fim in ("mp4", "jpg", "txt"):
+            shutil.copyfile(a.destino / f"{a.video}.{fim}", DRIVE / f"{a.video}.{fim}")
+        log(f"{a.video}: cópia em {DRIVE}")
 
 
 if __name__ == "__main__":

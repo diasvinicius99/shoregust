@@ -233,8 +233,11 @@ class Reels(unittest.TestCase):
             t["data"]["instant"]["details"]["cloud_area_fraction"] = 100.0
         return b
 
+    def fontes(self, resumo="Muitas nuvens com pancadas de chuva e trovoadas isoladas", **k):
+        return {"met": self.bruto(**k), "inmet": {"4205407": {"31/12/2026": {"noite": {"resumo": resumo}}}}}
+
     def roteiros(self):
-        return {n: f(self.bruto()) for n, f in reel.VIDEOS.items()}
+        return {n: f(self.fontes()) for n, f in reel.VIDEOS.items()}
 
     def test_formato_dos_roteiros(self):
         for nome, r in self.roteiros().items():
@@ -251,17 +254,25 @@ class Reels(unittest.TestCase):
             self.assertLessEqual(r["legenda"][-1].count("#"), 5)
             self.assertNotRegex(str(r), "[\u2013\u2014]")
 
-    def test_contagem_das_classes(self):
-        self.assertEqual(reel.mudam(), 17)
-        self.assertEqual(reel.contagem(45), {"abrigada": 2, "lateral": 11, "exposta": 6})
-        self.assertEqual(reel.contagem(180), {"abrigada": 8, "lateral": 5, "exposta": 6})
+    def test_exemplos_do_vira_vento(self):
+        telas = [[x for x, _ in s["linhas"]] for s in reel.vira_vento(None)["telas"]]
+        self.assertEqual(telas[1], ["Nordeste:", "Jurerê, Ingleses: expostas", "Pântano do Sul: abrigada"])
+        self.assertEqual(telas[2], ["Sul:", "Jurerê, Ingleses: abrigadas", "Pântano do Sul: exposta"])
+
+    def test_aviso_de_pancada_segue_o_inmet(self):
+        com, sem = (reel.virada(self.fontes(**k)) for k in ({}, {"resumo": "Muitas nuvens"}))
+        self.assertEqual([x for x, _ in com["telas"][2]["linhas"]], ["Pancada isolada", "ainda é possível"])
+        self.assertIn("Pancada isolada ainda é possível, segundo o INMET.", com["legenda"][0])
+        self.assertNotIn("Pancada", str(sem))
+        with self.assertRaises(SystemExit):
+            reel.virada({"met": self.bruto(), "inmet": {}})
 
     def test_virada_responde_a_pergunta(self):
-        chuva = lambda total: reel.virada(self.bruto(chuva=lambda h: total if h == 24 else 0))["telas"][1]["linhas"][0][0]
+        chuva = lambda total: reel.virada(self.fontes(chuva=lambda h: total if h == 24 else 0))["telas"][1]["linhas"][0][0]
         self.assertEqual([chuva(x) for x in (0, .4, 3, 12)],
                          ["Sem chuva prevista", "Pouca: 0,4 mm", "Sim, fraca: 3,0 mm", "Sim: 12,0 mm"])
         with self.assertRaises(SystemExit):
-            reel.virada(self.bruto(vento=13))
+            reel.virada(self.fontes(vento=13))
 
     def test_texto_na_area_segura_e_ciclo_fechado(self):
         for r in self.roteiros().values():

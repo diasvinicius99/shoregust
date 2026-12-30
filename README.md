@@ -68,12 +68,12 @@ O contato é uma exigência da MET Norway e segue no cabeçalho `User-Agent`.
 `reel.py` gera vídeos verticais (1080x1920, 30 fps, sem áudio) com o vento animado sobre o contorno da ilha. Requer `python3-numpy` e `ffmpeg`.
 
 ```bash
-python3 reel.py virada --contato EMAIL    # previsão das 21h de 31/12 às 2h de 01/01
-python3 reel.py vira_vento                # nordeste e sul, com as classes das praias
-python3 reel.py boia                      # vento de terra e segurança
+CONTATO=EMAIL python3 reel.py virada    # previsão das 21h de 31/12 às 2h de 01/01
+python3 reel.py vira_vento              # nordeste e sul em três praias
+python3 reel.py boia                    # vento de terra e segurança
 ```
 
-Cada vídeo sai em `reels/` com capa JPG e legenda TXT. A publicação é manual. As partículas ilustram a direção do vento; não são um campo de vento simulado.
+Cada vídeo sai em `reels/` com capa JPG e legenda TXT. A publicação é manual. O vídeo `virada` baixa a previsão a cada execução e avisa sobre pancadas isoladas enquanto o [INMET](https://previsao.inmet.gov.br/4205407) as mantiver para a noite de 31/12; sem resposta do INMET, não é gerado. As partículas ilustram a direção do vento; não são um campo de vento simulado.
 
 ### Hospedagens
 
@@ -197,12 +197,12 @@ The contact is required by MET Norway and is sent in the `User-Agent` header.
 `reel.py` builds vertical videos (1080x1920, 30 fps, no audio) with animated wind over the island outline. It requires `python3-numpy` and `ffmpeg`.
 
 ```bash
-python3 reel.py virada --contato EMAIL    # forecast from 21:00 on 31 Dec to 02:00 on 1 Jan
-python3 reel.py vira_vento                # northeast and south winds, with beach classes
-python3 reel.py boia                      # offshore wind and safety
+CONTATO=EMAIL python3 reel.py virada    # forecast from 21:00 on 31 Dec to 02:00 on 1 Jan
+python3 reel.py vira_vento              # northeast and south winds at three beaches
+python3 reel.py boia                    # offshore wind and safety
 ```
 
-Each video is written to `reels/` with a JPG cover and a TXT caption. Publishing is manual. The particles illustrate wind direction; they are not a simulated wind field.
+Each video is written to `reels/` with a JPG cover and a TXT caption. Publishing is manual. The `virada` video downloads the forecast on every run and warns of isolated showers while [INMET](https://previsao.inmet.gov.br/4205407) keeps them in the forecast for the night of 31 Dec; without a reply from INMET, it is not built. The particles illustrate wind direction; they are not a simulated wind field.
 
 ### Guesthouses
 
