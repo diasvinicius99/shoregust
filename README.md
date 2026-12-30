@@ -68,12 +68,12 @@ O contato é uma exigência da MET Norway e segue no cabeçalho `User-Agent`.
 Vídeos verticais (1080x1920, 30 fps, até 3,5 MB), gravados em `reels/` com capa JPG e legenda TXT. Requerem `python3-numpy`, `ffmpeg` e `fonts-inter`. A publicação é manual.
 
 ```bash
-CONTATO=EMAIL python3 satelite.py   # virada do vento no Sul, com imagens do GOES-19
+python3 satelite.py                 # nuvens sobre o Sul, observadas pelo GOES-19
 CONTATO=EMAIL python3 virada.py     # chuva na virada do ano em 10 capitais
 python3 reel.py boia                # vento de terra e segurança
 ```
 
-- `satelite.py` usa as imagens reais das últimas 9 h e só inclui cidades em que a MET Norway confirma vento passando de norte para sul com queda de 2 °C ou mais. A abertura descreve o movimento das nuvens em 30/12/2026; confira a animação antes de reutilizar.
+- `satelite.py` mostra somente as imagens reais das últimas 9 h, com a hora de cada uma e sem previsão. A frase "nuvens de oeste para leste" descreve a animação de 30/12/2026; confira o movimento antes de reutilizar.
 - `virada.py` soma a chuva da MET Norway das 22h às 2h e confere com o INMET para a noite de 31/12: "seco", 0 mm e INMET sem chuva; "leva guarda-chuva", 1 mm ou mais e INMET com chuva; "pode pingar", os demais casos.
 - O som é sintetizado pelo próprio código. Em `reel.py`, as partículas ilustram a direção do vento; não são um campo simulado.
 
@@ -197,12 +197,12 @@ The contact is required by MET Norway and is sent in the `User-Agent` header.
 Vertical videos (1080x1920, 30 fps, up to 3.5 MB), written to `reels/` with a JPG cover and a TXT caption. They require `python3-numpy`, `ffmpeg` and `fonts-inter`. Publishing is manual.
 
 ```bash
-CONTATO=EMAIL python3 satelite.py   # wind shift over southern Brazil, with GOES-19 imagery
+python3 satelite.py                 # clouds over southern Brazil, observed by GOES-19
 CONTATO=EMAIL python3 virada.py     # New Year's Eve rain in 10 state capitals
 python3 reel.py boia                # offshore wind and safety
 ```
 
-- `satelite.py` uses the real images of the last 9 h and only includes cities where MET Norway confirms wind shifting from north to south with a drop of 2 °C or more. The opening line describes the cloud motion of 30 Dec 2026; check the animation before reusing it.
+- `satelite.py` shows only the real images of the last 9 h, each with its own time and with no forecast. The line "nuvens de oeste para leste" (clouds from west to east) describes the animation of 30 Dec 2026; check the motion before reusing it.
 - `virada.py` adds up MET Norway rain from 22:00 to 02:00 and checks it against INMET for the night of 31 Dec: "seco" (dry), 0 mm and no rain in INMET; "leva guarda-chuva" (take an umbrella), 1 mm or more and rain in INMET; "pode pingar" (it may drizzle), all other cases.
 - The sound is synthesized by the code itself. In `reel.py`, the particles illustrate wind direction; they are not a simulated field.
 

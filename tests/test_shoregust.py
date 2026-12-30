@@ -274,40 +274,24 @@ class Reels(unittest.TestCase):
 
 
 class Satelite(unittest.TestCase):
-    AGORA = datetime(2026, 12, 30, 16, 10)
-
-    def horas(self, vira=21, queda=4, vindo=350):
-        t0 = datetime(2026, 12, 30, 16)
-        return {t0 + timedelta(hours=k): {"dir": 170 if 16 + k >= vira else vindo, "vento": 20, "chuva": 0,
-                                          "temp": 28 - (queda if 16 + k >= vira else 0)} for k in range(20)}
-
-    def test_confirma_a_virada(self):
-        v = satelite.virada(self.horas(), self.AGORA)
-        self.assertEqual((v["hora"].hour, v["de"], v["para"]), (21, 28, 24))
-        self.assertIsNone(satelite.virada(self.horas(queda=1), self.AGORA))
-        self.assertIsNone(satelite.virada(self.horas(vindo=100), self.AGORA))
-        self.assertIsNone(satelite.virada(self.horas(vira=99), self.AGORA))
-
-    def test_exige_tres_cidades(self):
-        with mock.patch.object(satelite, "ler", lambda b: b):
-            bom, ruim = self.horas(), self.horas(vira=99)
-            nomes = list(satelite.CIDADES)
-            lista = satelite.escolher(dict.fromkeys(nomes, bom), self.AGORA)
-            self.assertEqual([c["nome"] for c in lista], ["Torres", "Criciúma", "Florianópolis", "Curitiba"])
-            with self.assertRaises(SystemExit):
-                satelite.escolher(dict.fromkeys(nomes[:2], bom) | dict.fromkeys(nomes[2:], ruim), self.AGORA)
-
-    def test_projecao(self):
-        x, y = satelite.pixel(-25.50, -48.35)  # baía de Paranaguá, medida em (4375, 1305)
-        self.assertLess(abs(x - 4375) + abs(y - 1305), 12)
-
-    def test_silencio_antes_do_corte(self):
-        cidades = [{"nome": n} for n in ("Torres", "Criciúma", "Curitiba")]
-        x = satelite.np.frombuffer(satelite.som(cidades), "<i2").reshape(-1, 2) / 32768
-        def nivel(a, b):
-            return abs(x[int(a * satelite.TAXA):int(b * satelite.TAXA)]).max()
-        self.assertLess(nivel(satelite.SILENCIO + .02, satelite.CORTE - .01), .001)
-        self.assertGreater(nivel(satelite.CORTE, satelite.CORTE + .3), .5)
+    def test_roteiro_emenda_e_so_mostra_observacao(self):
+        self.assertTrue(7 <= satelite.T <= 9)
+        with tempfile.TemporaryDirectory() as t:
+            nomes = [f"2026364{h:02d}{m}0" for h in range(11, 17) for m in range(6)]
+            for i, n in enumerate(nomes):
+                satelite.Image.new("RGB", (1300, 2060), (40 + 5 * i,) * 3).save(Path(t) / f"{n}_3.jpg")
+            f = satelite.Filme(t, nomes)
+            n = round(satelite.T * satelite.FPS)
+            a, b, c = (satelite.np.asarray(f.satelite(k / satelite.FPS - satelite.T, f.janela(k / satelite.FPS)), int)
+                       for k in (n - 2, n - 1, n))
+            self.assertLess(abs(c - b).mean(), 2.5 * abs(b - a).mean() + 1)
+            self.assertEqual(f.instante(0) - f.instante(satelite.T - 1 / 30) < timedelta(minutes=10), True)
+            self.assertGreaterEqual(f.instante(satelite.FIM), satelite.hora_imagem(nomes[0]))
+            for k in range(0, n, 7):
+                cx = f.janela(k / satelite.FPS)
+                self.assertTrue(cx[0] >= 2500 and cx[1] >= 100 and cx[2] <= 5100 and cx[3] <= 4220, cx)
+            self.assertEqual(f.quadro(0).size, (1080, 1920))
+        self.assertEqual(len(satelite.som()), round(satelite.T * satelite.TAXA) * 4)
 
 
 class Virada(unittest.TestCase):
@@ -335,9 +319,8 @@ class Virada(unittest.TestCase):
 
     def test_legendas(self):
         g = datetime(2026, 12, 30, 14, 18)
-        cid = [{"nome": n, "hora": g, "de": 30, "para": 25} for n in ("X", "Y", "Z")]
         lst = [{"nome": "A", "mm": 0, "resposta": "seco"}]
-        for linhas, maximo in ((satelite.legenda(cid, g), 3), (virada.legenda(lst, g), 4)):
+        for linhas, maximo in ((satelite.legenda(g, g), 3), (virada.legenda(lst, g), 4)):
             self.assertLessEqual(len(linhas), maximo)
             self.assertEqual(linhas[-1].count("#"), 5)
             self.assertNotRegex(linhas[-1], "flori")
