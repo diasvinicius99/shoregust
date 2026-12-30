@@ -99,6 +99,7 @@ jobs:
       - name: Publicar ou ensaiar
         env:
           PUBLICAR: ${{ vars.PUBLICAR }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
         run: >
           /usr/bin/python3 publicar.py --dia "$DIA" --imagem

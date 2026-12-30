@@ -20,6 +20,8 @@ import publicar
 import qr
 import reel
 import renovar_token
+import satelite
+import virada
 
 DIA = "2026-12-31"
 
@@ -155,25 +157,34 @@ class Publicar(unittest.TestCase):
 
         def api(caminho, token, dados=None, **consulta):
             chamadas.append(caminho)
-            return {"me": {"user_id": "1", "username": "u"}, "me/media": {"data": []}, "1/media": {"id": "2"},
+            return {"1": {"username": "u"}, "1/media": {"id": "2"} if dados else {"data": []},
                     "2": {"status_code": "FINISHED"}, "1/media_publish": {"id": "3"}}[caminho]
         with tempfile.TemporaryDirectory() as t, mock.patch.object(publicar, "chamar", api):
             raiz = self.preparar(t)
             for _ in range(2):
-                self.executar(raiz, {"PUBLICAR": "sim", "IG_TOKEN": "x"})
+                self.executar(raiz, {"PUBLICAR": "sim", "IG_TOKEN": "x", "IG_USER_ID": "1"})
             self.assertEqual(chamadas.count("1/media_publish"), 1)
             self.assertEqual(json.loads((raiz / "publicados.json").read_text()), {DIA: "3"})
 
+    def test_exige_id_numerico_da_conta(self):
+        self.assertTrue(publicar.API.startswith("https://graph.facebook.com/v"))
+        for conta in ("", "windwardscience"):
+            with tempfile.TemporaryDirectory() as t, mock.patch.object(publicar, "chamar") as api:
+                raiz = self.preparar(t)
+                with self.assertRaises(SystemExit):
+                    self.executar(raiz, {"PUBLICAR": "sim", "IG_TOKEN": "x", "IG_USER_ID": conta})
+                api.assert_not_called()
+
     def test_reconhece_data_ja_na_conta(self):
         with mock.patch.object(publicar, "chamar", return_value={"data": [{"caption": "Vento: 31/12/2026\nx"}]}):
-            self.assertTrue(publicar.ja_publicada(DIA, {}, "x"))
-            self.assertFalse(publicar.ja_publicada("2027-01-01", {}, "x"))
+            self.assertTrue(publicar.ja_publicada(DIA, {}, "1", "x"))
+            self.assertFalse(publicar.ja_publicada("2027-01-01", {}, "1", "x"))
 
     def test_erro_no_processamento(self):
-        resp = [{"user_id": "1", "username": "u"}, {"id": "2"}, {"status_code": "ERROR"}]
+        resp = [{"username": "u"}, {"id": "2"}, {"status_code": "ERROR"}]
         with mock.patch.object(publicar, "chamar", side_effect=resp), \
                 contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
-            publicar.publicar("u", "l", "x")
+            publicar.publicar("u", "l", "1", "x")
 
 
 class Paginas(unittest.TestCase):
@@ -226,18 +237,8 @@ class Cartaz(unittest.TestCase):
 
 
 class Reels(unittest.TestCase):
-    def bruto(self, **k):
-        b = previsao(horas=30, **k)
-        b["properties"]["meta"] = {"updated_at": "2026-12-30T17:18:15Z"}
-        for t in b["properties"]["timeseries"]:
-            t["data"]["instant"]["details"]["cloud_area_fraction"] = 100.0
-        return b
-
-    def fontes(self, resumo="Muitas nuvens com pancadas de chuva e trovoadas isoladas", **k):
-        return {"met": self.bruto(**k), "inmet": {"4205407": {"31/12/2026": {"noite": {"resumo": resumo}}}}}
-
     def roteiros(self):
-        return {n: f(self.fontes()) for n, f in reel.VIDEOS.items()}
+        return {n: f(None) for n, f in reel.VIDEOS.items()}
 
     def test_formato_dos_roteiros(self):
         for nome, r in self.roteiros().items():
@@ -259,21 +260,6 @@ class Reels(unittest.TestCase):
         self.assertEqual(telas[1], ["Nordeste:", "Jurerê, Ingleses: expostas", "Pântano do Sul: abrigada"])
         self.assertEqual(telas[2], ["Sul:", "Jurerê, Ingleses: abrigadas", "Pântano do Sul: exposta"])
 
-    def test_aviso_de_pancada_segue_o_inmet(self):
-        com, sem = (reel.virada(self.fontes(**k)) for k in ({}, {"resumo": "Muitas nuvens"}))
-        self.assertEqual([x for x, _ in com["telas"][2]["linhas"]], ["Pancada isolada", "ainda é possível"])
-        self.assertIn("Pancada isolada ainda é possível, segundo o INMET.", com["legenda"][0])
-        self.assertNotIn("Pancada", str(sem))
-        with self.assertRaises(SystemExit):
-            reel.virada({"met": self.bruto(), "inmet": {}})
-
-    def test_virada_responde_a_pergunta(self):
-        chuva = lambda total: reel.virada(self.fontes(chuva=lambda h: total if h == 24 else 0))["telas"][1]["linhas"][0][0]
-        self.assertEqual([chuva(x) for x in (0, .4, 3, 12)],
-                         ["Sem chuva prevista", "Pouca: 0,4 mm", "Sim, fraca: 3,0 mm", "Sim: 12,0 mm"])
-        with self.assertRaises(SystemExit):
-            reel.virada(self.fontes(vento=13))
-
     def test_texto_na_area_segura_e_ciclo_fechado(self):
         for r in self.roteiros().values():
             c = reel.Cena(r)
@@ -285,6 +271,77 @@ class Reels(unittest.TestCase):
             quadros = [reel.np.asarray(c.quadro(k), int) for k in (c.n - 1, c.n, 1)]
             emenda, normal = abs(quadros[1] - quadros[0]).mean(), abs(quadros[2] - quadros[1]).mean()
             self.assertLess(emenda, 2.5 * normal + 1)
+
+
+class Satelite(unittest.TestCase):
+    AGORA = datetime(2026, 12, 30, 16, 10)
+
+    def horas(self, vira=21, queda=4, vindo=350):
+        t0 = datetime(2026, 12, 30, 16)
+        return {t0 + timedelta(hours=k): {"dir": 170 if 16 + k >= vira else vindo, "vento": 20, "chuva": 0,
+                                          "temp": 28 - (queda if 16 + k >= vira else 0)} for k in range(20)}
+
+    def test_confirma_a_virada(self):
+        v = satelite.virada(self.horas(), self.AGORA)
+        self.assertEqual((v["hora"].hour, v["de"], v["para"]), (21, 28, 24))
+        self.assertIsNone(satelite.virada(self.horas(queda=1), self.AGORA))
+        self.assertIsNone(satelite.virada(self.horas(vindo=100), self.AGORA))
+        self.assertIsNone(satelite.virada(self.horas(vira=99), self.AGORA))
+
+    def test_exige_tres_cidades(self):
+        with mock.patch.object(satelite, "ler", lambda b: b):
+            bom, ruim = self.horas(), self.horas(vira=99)
+            nomes = list(satelite.CIDADES)
+            lista = satelite.escolher(dict.fromkeys(nomes, bom), self.AGORA)
+            self.assertEqual([c["nome"] for c in lista], ["Torres", "Criciúma", "Florianópolis", "Curitiba"])
+            with self.assertRaises(SystemExit):
+                satelite.escolher(dict.fromkeys(nomes[:2], bom) | dict.fromkeys(nomes[2:], ruim), self.AGORA)
+
+    def test_projecao(self):
+        x, y = satelite.pixel(-25.50, -48.35)  # baía de Paranaguá, medida em (4375, 1305)
+        self.assertLess(abs(x - 4375) + abs(y - 1305), 12)
+
+    def test_silencio_antes_do_corte(self):
+        cidades = [{"nome": n} for n in ("Torres", "Criciúma", "Curitiba")]
+        x = satelite.np.frombuffer(satelite.som(cidades), "<i2").reshape(-1, 2) / 32768
+        def nivel(a, b):
+            return abs(x[int(a * satelite.TAXA):int(b * satelite.TAXA)]).max()
+        self.assertLess(nivel(satelite.SILENCIO + .02, satelite.CORTE - .01), .001)
+        self.assertGreater(nivel(satelite.CORTE, satelite.CORTE + .3), .5)
+
+
+class Virada(unittest.TestCase):
+    def test_criterio(self):
+        casos = {(0, "Muitas nuvens"): "seco", (0, "Pancadas de chuva"): "pode pingar", (.4, "Poucas nuvens"): "pode pingar",
+                 (3, "Muitas nuvens"): "pode pingar", (.9, "Chuva isolada"): "pode pingar",
+                 (1, "Muitas nuvens com chuva"): "leva guarda-chuva"}
+        for (mm, texto), esperado in casos.items():
+            self.assertEqual(virada.resposta(mm, texto), esperado)
+
+    def test_ultima_cidade_e_abertura(self):
+        lista = [{"nome": n, "mm": mm, "resposta": r} for n, mm, r in
+                 (("A", 0, "seco"), ("B", 5, "leva guarda-chuva"), ("C", .3, "pode pingar"))]
+        ordem = virada.ordenar(lista)
+        self.assertEqual([c["nome"] for c in ordem], ["A", "C", "B"])
+        self.assertIn("ÚLTIMA", str(virada.abertura(ordem)))
+        self.assertIn("VAI CHOVER", str(virada.abertura(ordem[:2])))
+
+    def test_soma_das_22h_as_2h(self):
+        inmet = {"4314902": {"31/12/2026": {"noite": {"resumo": "Chuva"}}}}
+        b = previsao(horas=30, chuva=lambda h: 1 if 22 <= h <= 25 else 9)
+        self.assertEqual(virada.avaliar("Porto Alegre", b, inmet)["mm"], 4)
+        with self.assertRaises(SystemExit):
+            virada.avaliar("Porto Alegre", b, {})
+
+    def test_legendas(self):
+        g = datetime(2026, 12, 30, 14, 18)
+        cid = [{"nome": n, "hora": g, "de": 30, "para": 25} for n in ("X", "Y", "Z")]
+        lst = [{"nome": "A", "mm": 0, "resposta": "seco"}]
+        for linhas, maximo in ((satelite.legenda(cid, g), 3), (virada.legenda(lst, g), 4)):
+            self.assertLessEqual(len(linhas), maximo)
+            self.assertEqual(linhas[-1].count("#"), 5)
+            self.assertNotRegex(linhas[-1], "flori")
+            self.assertNotRegex(" ".join(linhas), "[\u2013\u2014]|tempestade|alerta|perigo")
 
 
 class Token(unittest.TestCase):

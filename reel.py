@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Gera Reels (MP4 1080x1920, 30 fps, sem áudio) com vento sobre a Ilha de Santa Catarina.
 
-uso: python3 reel.py {virada,vira_vento,boia} [--destino PASTA]
+uso: python3 reel.py {vira_vento,boia} [--destino PASTA]
 
-"virada" baixa a previsão mais recente da MET Norway e do INMET a cada execução.
 Saídas: NOME.mp4, NOME.jpg (capa, igual ao primeiro quadro) e NOME.txt (legenda).
 Se a pasta 03_REELS do Drive existir, recebe uma cópia dos três arquivos.
 Requer python3-pil, python3-numpy e ffmpeg.
@@ -15,16 +14,15 @@ import os
 import shutil
 import subprocess
 import urllib.request
-from datetime import datetime
 from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw  # noqa: F401 (usado nos testes)
+from PIL import Image, ImageChops, ImageDraw  # noqa: F401 (ImageChops: testes)
 
-from card import BRT, CREDITO, LIMITE_CHUVA, LIMITE_VENTO, URL, etiqueta, fonte, ler, log, virgula
+from card import etiqueta, fonte, log
 from ilha import CONTINENTE, ILHA, POSICOES
-from praias import SETORES, classe, setor
+from praias import classe
 
 L, A, FPS = 1080, 1920, 30
 # Texto somente nesta caixa: fora dela, a interface do Instagram pode cobrir.
@@ -35,7 +33,6 @@ CORES = {"abrigada": "#56D0D6", "lateral": "#C4CDD2", "exposta": "#FF8576"}
 ESMAECER = 0.2  # s
 NORDESTE, SUL = 45, 180
 EXEMPLOS = ("Jurerê", "Ingleses", "Pântano do Sul")
-INMET = "https://apiprevmet3.inmet.gov.br/previsao/4205407"
 DRIVE = Path.home() / "GoogleDrive/01_TRABALHO/WINDWARD/03_REELS"
 
 
@@ -48,14 +45,6 @@ def baixar(url, contato=None):
         return json.load(r)
 
 
-def noite_inmet(previsao):
-    """Texto do INMET para a noite de 31/12. Sem ele, o vídeo não é gerado."""
-    try:
-        return previsao["4205407"]["31/12/2026"]["noite"]["resumo"]
-    except (KeyError, TypeError):
-        raise SystemExit("INMET sem previsão para a noite de 31/12: vídeo não gerado")
-
-
 def exemplos(vento):
     """Linhas da tela com as praias de exemplo agrupadas por classe."""
     grupos = {}
@@ -64,60 +53,9 @@ def exemplos(vento):
     return [(f"{', '.join(ps)}: {c}{'s' if len(ps) > 1 else ''}", CORES[c]) for c, ps in grupos.items()]
 
 
-def nuvens(pct):
-    return ("céu nublado" if pct > 85 else "muitas nuvens" if pct > 50
-            else "algumas nuvens" if pct > 15 else "céu limpo")
-
-
 def tela(ini, fim, *linhas):
     """Linhas: (texto, cor). Todas no mesmo corpo."""
     return {"ini": ini, "fim": fim, "linhas": linhas}
-
-
-def virada(fontes):
-    bruto, resumo = fontes["met"], noite_inmet(fontes["inmet"])
-    pancada = any(x in resumo.lower() for x in ("pancada", "trovoada"))
-    horas = ler(bruto)
-    ano = 2026
-    try:
-        janela = [horas[datetime(ano, 12, 31, h)] for h in (21, 22, 23)]
-        janela += [horas[datetime(ano + 1, 1, 1, h)] for h in (0, 1)]
-    except KeyError:
-        raise SystemExit("sem previsão horária completa para a virada")
-    chuva = round(sum(h["chuva"] for h in janela), 1)
-    if chuva >= LIMITE_CHUVA or max(round(h["vento"]) for h in janela) >= LIMITE_VENTO:
-        raise SystemExit("TRAVA: tempo severo previsto na virada, vídeo não gerado")
-    meia = janela[3]
-    if chuva == 0:
-        resposta = ("Sem chuva prevista", "das 21h às 2h")
-    else:
-        inicio = "Pouca" if chuva < 1 else "Sim, fraca" if chuva < 5 else "Sim"
-        resposta = (f"{inicio}: {virgula(chuva)} mm", "das 21h às 2h")
-    ceu, vento = nuvens(meia["nuvens"]), SETORES[setor(meia["dir"])]
-    g = datetime.fromisoformat(bruto["properties"]["meta"]["updated_at"].replace("Z", "+00:00")).astimezone(BRT)
-    telas = [
-        (2.3, ("Vai chover", BRANCO), ("na virada", AMARELO), ("em Floripa?", BRANCO)),
-        (2.2, (resposta[0], AMARELO), (resposta[1], BRANCO)),
-        (1.8, ("Meia-noite:", BRANCO), (f"{meia['temp']:.0f} °C, {ceu}", AMARELO)),
-        (1.6, (f"Vento {vento}", BRANCO), (f"de {meia['vento']:.0f} km/h", AMARELO)),
-        (1.9, (f"Atualizada {g:%d/%m}, {g:%Hh%M}", BRANCO), ("A previsão pode mudar", AMARELO)),
-    ]
-    creditos = ["Dados: MET Norway", "(CC BY 4.0), adaptados"]
-    aviso = ""
-    if pancada:
-        telas.insert(2, (2.2, ("Pancada isolada", AMARELO), ("ainda é possível", BRANCO)))
-        creditos.append("Pancadas: INMET")
-        aviso = " Pancada isolada ainda é possível, segundo o INMET."
-    fins = [round(sum(x[0] for x in telas[:i + 1]), 1) for i in range(len(telas))]
-    return {
-        "duracao": fins[-1], "azimutes": [(0, meia["dir"])], "creditos": creditos,
-        "telas": [tela(ini, fim, *x[1:]) for ini, fim, x in zip([0] + fins, fins, telas)],
-        "legenda": [
-            f"Vai chover na virada em Floripa? {resposta[0]} {resposta[1]}.{aviso}",
-            f"Meia-noite: {meia['temp']:.0f} °C, {ceu} e vento {vento} de {meia['vento']:.0f} km/h.",
-            f"Previsão atualizada em {g:%d/%m às %Hh%M}. Pode mudar. {CREDITO}.",
-            "#florianopolis #reveillon #virada #previsaodotempo #chuva"],
-    }
 
 
 def vira_vento(_):
@@ -156,7 +94,7 @@ def boia(_):
     }
 
 
-VIDEOS = {"virada": virada, "vira_vento": vira_vento, "boia": boia}
+VIDEOS = {"vira_vento": vira_vento, "boia": boia}
 
 
 # Desenho ------------------------------------------------------------------
@@ -353,20 +291,9 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("video", choices=VIDEOS)
     a.add_argument("--destino", type=Path, default=Path(__file__).resolve().parent / "reels")
-    a.add_argument("--json", type=Path, help="previsão da MET Norway já baixada (virada)")
-    a.add_argument("--inmet", type=Path, help="previsão do INMET já baixada (virada)")
-    a.add_argument("--contato", default=os.environ.get("CONTATO"), help="identificação na MET Norway")
     a = a.parse_args()
-    fontes = {}
-    if a.video == "virada":
-        for nome, arquivo, url, contato in (("met", a.json, URL, a.contato), ("inmet", a.inmet, INMET, None)):
-            try:
-                fontes[nome] = json.loads(arquivo.read_text()) if arquivo else baixar(url, contato)
-            except (OSError, ValueError) as e:
-                raise SystemExit(f"{nome.upper()} não respondeu ({e}): vídeo não gerado")
-        log(f"INMET, noite de 31/12: {noite_inmet(fontes['inmet'])}")
     a.destino.mkdir(parents=True, exist_ok=True)
-    gravar(a.video, VIDEOS[a.video](fontes), a.destino)
+    gravar(a.video, VIDEOS[a.video](None), a.destino)
     if DRIVE.is_dir() and DRIVE.resolve() != a.destino.resolve():
         for fim in ("mp4", "jpg", "txt"):
             shutil.copyfile(a.destino / f"{a.video}.{fim}", DRIVE / f"{a.video}.{fim}")

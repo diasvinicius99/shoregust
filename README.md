@@ -50,7 +50,7 @@ Este projeto não emite alertas oficiais. Em tempo severo, consulte a [Defesa Ci
 - Python 3.11 ou superior;
 - `python3-pil` e `fonts-inter`, para o card;
 - `python3-qrcode`, para o cartaz;
-- GitHub CLI (`gh`), para renovar o token.
+- GitHub CLI (`gh`), somente para renovar tokens do login antigo.
 
 ### Uso local
 
@@ -65,15 +65,17 @@ O contato é uma exigência da MET Norway e segue no cabeçalho `User-Agent`.
 
 ### Reels
 
-`reel.py` gera vídeos verticais (1080x1920, 30 fps, sem áudio) com o vento animado sobre o contorno da ilha. Requer `python3-numpy` e `ffmpeg`.
+Vídeos verticais (1080x1920, 30 fps, até 3,5 MB), gravados em `reels/` com capa JPG e legenda TXT. Requerem `python3-numpy`, `ffmpeg` e `fonts-inter`. A publicação é manual.
 
 ```bash
-CONTATO=EMAIL python3 reel.py virada    # previsão das 21h de 31/12 às 2h de 01/01
-python3 reel.py vira_vento              # nordeste e sul em três praias
-python3 reel.py boia                    # vento de terra e segurança
+CONTATO=EMAIL python3 satelite.py   # virada do vento no Sul, com imagens do GOES-19
+CONTATO=EMAIL python3 virada.py     # chuva na virada do ano em 10 capitais
+python3 reel.py boia                # vento de terra e segurança
 ```
 
-Cada vídeo sai em `reels/` com capa JPG e legenda TXT. A publicação é manual. O vídeo `virada` baixa a previsão a cada execução e avisa sobre pancadas isoladas enquanto o [INMET](https://previsao.inmet.gov.br/4205407) as mantiver para a noite de 31/12; sem resposta do INMET, não é gerado. As partículas ilustram a direção do vento; não são um campo de vento simulado.
+- `satelite.py` usa as imagens reais das últimas 9 h e só inclui cidades em que a MET Norway confirma vento passando de norte para sul com queda de 2 °C ou mais. A abertura descreve o movimento das nuvens em 30/12/2026; confira a animação antes de reutilizar.
+- `virada.py` soma a chuva da MET Norway das 22h às 2h e confere com o INMET para a noite de 31/12: "seco", 0 mm e INMET sem chuva; "leva guarda-chuva", 1 mm ou mais e INMET com chuva; "pode pingar", os demais casos.
+- O som é sintetizado pelo próprio código. Em `reel.py`, as partículas ilustram a direção do vento; não são um campo simulado.
 
 ### Hospedagens
 
@@ -94,20 +96,16 @@ Com `ativo = false`, a página deixa de existir na atualização seguinte. Demon
 |---|---|---|
 | `CONTATO` | variável | e-mail do `User-Agent` e dos commits diários |
 | `PUBLICAR` | variável | `sim` ativa a publicação no Instagram |
-| `IG_TOKEN` | secret | token de longa duração da API do Instagram |
+| `IG_USER_ID` | variável | ID numérico da conta profissional do Instagram |
+| `IG_TOKEN` | secret | token de usuário do sistema (Unified Login), com `instagram_basic` e `instagram_content_publish` |
 
 Uma data já registrada em `publicados.json`, ou presente nas legendas recentes da conta, não é publicada de novo.
 
-### Renovação do token
+### Token
 
-`renovar_token.py` lê a linha `instagram:` de `~/Documentos/tokens.txt`, renova o token e atualiza o arquivo e o secret. Para ativar a execução semanal:
+A publicação usa `graph.facebook.com` com o [Unified Login](https://developers.facebook.com/documentation/instagram-platform/content-publishing) da Meta. O token de usuário do sistema, na configuração padrão, não expira.
 
-```bash
-cp systemd/windward-token.* ~/.config/systemd/user/
-systemctl --user daemon-reload
-python3 renovar_token.py --simular
-systemctl --user enable --now windward-token.timer
-```
+`renovar_token.py` e o timer em `systemd/` servem apenas a tokens do login antigo (`graph.instagram.com`), que vencem em 60 dias. Mantenha o timer desativado com o token atual.
 
 ### Testes
 
@@ -118,6 +116,8 @@ python3 -m unittest discover -s tests -v
 ### Dados
 
 Previsão: [MET Norway](https://api.met.no/), licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), com adaptações.
+
+Imagens de satélite: NOAA/GOES-19 (GeoColor, NOAA/NESDIS/STAR), em domínio público. O uso não implica endosso da NOAA.
 
 Contorno da ilha e do continente: [GSHHG](https://www.soest.hawaii.edu/pwessel/gshhg/) 2.3.7, resolução total, licença LGPL. Wessel, P. e Smith, W. H. F. (1996), A global, self-consistent, hierarchical, high-resolution shoreline database, *J. Geophys. Res.*, 101(B4), 8741-8743.
 
@@ -179,7 +179,7 @@ This project does not issue official warnings. In severe weather, check [Civil D
 - Python 3.11 or later;
 - `python3-pil` and `fonts-inter`, for the card;
 - `python3-qrcode`, for the poster;
-- GitHub CLI (`gh`), to refresh the token.
+- GitHub CLI (`gh`), only to refresh tokens from the old login.
 
 ### Local use
 
@@ -194,15 +194,17 @@ The contact is required by MET Norway and is sent in the `User-Agent` header.
 
 ### Reels
 
-`reel.py` builds vertical videos (1080x1920, 30 fps, no audio) with animated wind over the island outline. It requires `python3-numpy` and `ffmpeg`.
+Vertical videos (1080x1920, 30 fps, up to 3.5 MB), written to `reels/` with a JPG cover and a TXT caption. They require `python3-numpy`, `ffmpeg` and `fonts-inter`. Publishing is manual.
 
 ```bash
-CONTATO=EMAIL python3 reel.py virada    # forecast from 21:00 on 31 Dec to 02:00 on 1 Jan
-python3 reel.py vira_vento              # northeast and south winds at three beaches
-python3 reel.py boia                    # offshore wind and safety
+CONTATO=EMAIL python3 satelite.py   # wind shift over southern Brazil, with GOES-19 imagery
+CONTATO=EMAIL python3 virada.py     # New Year's Eve rain in 10 state capitals
+python3 reel.py boia                # offshore wind and safety
 ```
 
-Each video is written to `reels/` with a JPG cover and a TXT caption. Publishing is manual. The `virada` video downloads the forecast on every run and warns of isolated showers while [INMET](https://previsao.inmet.gov.br/4205407) keeps them in the forecast for the night of 31 Dec; without a reply from INMET, it is not built. The particles illustrate wind direction; they are not a simulated wind field.
+- `satelite.py` uses the real images of the last 9 h and only includes cities where MET Norway confirms wind shifting from north to south with a drop of 2 °C or more. The opening line describes the cloud motion of 30 Dec 2026; check the animation before reusing it.
+- `virada.py` adds up MET Norway rain from 22:00 to 02:00 and checks it against INMET for the night of 31 Dec: "seco" (dry), 0 mm and no rain in INMET; "leva guarda-chuva" (take an umbrella), 1 mm or more and rain in INMET; "pode pingar" (it may drizzle), all other cases.
+- The sound is synthesized by the code itself. In `reel.py`, the particles illustrate wind direction; they are not a simulated field.
 
 ### Guesthouses
 
@@ -214,13 +216,16 @@ The list lives in `clientes.toml`, which is public and accepts only three fields
 |---|---|---|
 | `CONTATO` | variable | e-mail used in the `User-Agent` and in the daily commits |
 | `PUBLICAR` | variable | `sim` enables publishing on Instagram |
-| `IG_TOKEN` | secret | long-lived Instagram API token |
+| `IG_USER_ID` | variable | numeric ID of the Instagram professional account |
+| `IG_TOKEN` | secret | system user token (Unified Login), with `instagram_basic` and `instagram_content_publish` |
 
 A date already recorded in `publicados.json`, or found in the account's recent captions, is not published again.
 
-### Token refresh
+### Token
 
-`renovar_token.py` reads the `instagram:` line of `~/Documentos/tokens.txt`, refreshes the token and updates both the file and the secret. To enable the weekly run, use the commands in the [Portuguese section](#renovação-do-token).
+Publishing uses `graph.facebook.com` with Meta's [Unified Login](https://developers.facebook.com/documentation/instagram-platform/content-publishing). The system user token does not expire in the default configuration.
+
+`renovar_token.py` and the timer in `systemd/` only serve tokens from the old login (`graph.instagram.com`), which expire in 60 days. Keep the timer disabled with the current token.
 
 ### Tests
 
@@ -231,6 +236,8 @@ python3 -m unittest discover -s tests -v
 ### Data
 
 Forecast: [MET Norway](https://api.met.no/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license, adapted.
+
+Satellite imagery: NOAA/GOES-19 (GeoColor, NOAA/NESDIS/STAR), public domain. Use does not imply endorsement by NOAA.
 
 Island and mainland outline: [GSHHG](https://www.soest.hawaii.edu/pwessel/gshhg/) 2.3.7, full resolution, LGPL license. Wessel, P. and Smith, W. H. F. (1996), A global, self-consistent, hierarchical, high-resolution shoreline database, *J. Geophys. Res.*, 101(B4), 8741-8743.
 

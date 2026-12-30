@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Publica o card no Instagram pela API oficial (graph.instagram.com).
+"""Publica o card no Instagram pela API oficial (graph.facebook.com, Unified Login).
 
 uso: python3 publicar.py --dia AAAA-MM-DD --imagem URL [--ensaio]
 
-Só publica com PUBLICAR=sim e IG_TOKEN no ambiente. Sem PUBLICAR=sim, faz ensaio.
+Só publica com PUBLICAR=sim, IG_USER_ID (ID numérico da conta profissional) e
+IG_TOKEN (usuário do sistema, com instagram_basic e instagram_content_publish). Sem PUBLICAR=sim, faz ensaio.
 """
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -17,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-API = "https://graph.instagram.com/" + os.environ.get("IG_API_VERSAO", "v25.0")
+API = "https://graph.facebook.com/" + os.environ.get("IG_API_VERSAO", "v27.0")
 
 
 def log(m):
@@ -59,25 +61,24 @@ def conferir_imagem(url, tentativas=6, espera=10):
     raise SystemExit("imagem inacessível pelo link público")
 
 
-def ja_publicada(dia, registro, token):
+def ja_publicada(dia, registro, conta, token):
     """Consulta o registro local e as legendas recentes da conta."""
     if dia in registro:
         return True
     br = f"{dia[8:]}/{dia[5:7]}/{dia[:4]}"
-    recentes = chamar("me/media", token, fields="caption", limit=20).get("data", [])
+    recentes = chamar(f"{conta}/media", token, fields="caption", limit=20).get("data", [])
     return any(br in m.get("caption", "").split("\n")[0] for m in recentes)
 
 
-def publicar(url, legenda, token, tentativas=30, espera=10):
-    eu = chamar("me", token, fields="user_id,username")
-    log(f"conta: @{eu['username']}")
-    envio = chamar(f"{eu['user_id']}/media", token, {"image_url": url, "caption": legenda})["id"]
+def publicar(url, legenda, conta, token, tentativas=30, espera=10):
+    log(f"conta: @{chamar(conta, token, fields='username')['username']}")
+    envio = chamar(f"{conta}/media", token, {"image_url": url, "caption": legenda})["id"]
     for _ in range(tentativas):
         estado = chamar(envio, token, fields="status_code")["status_code"]
         log(f"processamento: {estado}")
         if estado == "FINISHED":
             # Não repetir esta chamada: uma resposta perdida pode ter publicado.
-            return chamar(f"{eu['user_id']}/media_publish", token, {"creation_id": envio})["id"]
+            return chamar(f"{conta}/media_publish", token, {"creation_id": envio})["id"]
         if estado != "IN_PROGRESS":
             raise SystemExit(f"envio recusado: {estado}")
         time.sleep(espera)
@@ -107,11 +108,14 @@ def main():
     token = os.environ.get("IG_TOKEN", "").strip()
     if not token:
         sys.exit("PUBLICAR=sim, mas o secret IG_TOKEN não existe")
-    if ja_publicada(a.dia, registro, token):
+    conta = os.environ.get("IG_USER_ID", "").strip()
+    if not re.fullmatch(r"[0-9]+", conta):
+        sys.exit("PUBLICAR=sim, mas a variável IG_USER_ID não traz o ID numérico da conta")
+    if ja_publicada(a.dia, registro, conta, token):
         log(f"{a.dia} já consta na conta, nada a fazer")
         registro[a.dia] = "encontrada na conta"
     else:
-        registro[a.dia] = publicar(a.imagem, legenda, token)
+        registro[a.dia] = publicar(a.imagem, legenda, conta, token)
         log(f"PUBLICADO: {registro[a.dia]}")
     arquivo.write_text(json.dumps(registro, indent=1, sort_keys=True) + "\n")
 
