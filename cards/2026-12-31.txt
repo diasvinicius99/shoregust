@@ -1,9 +1,9 @@
 Vento e praia em Florianópolis: quinta, 31/12/2026
 
-Vento sul até 39 km/h, mais forte às 16h.
-Máxima de 28 °C. Chuva no dia: 1,8 mm.
+Vento sul até 39 km/h, mais forte às 15h.
+Máxima de 27 °C. Chuva no dia: 1,4 mm.
 
-Mais abrigadas: Canasvieiras, Lagoinha do Norte, Jurerê, Daniela.
+Mais abrigadas: Canasvieiras, Jurerê, Lagoinha do Norte, Daniela.
 Mais expostas: Pântano do Sul, Açores, Joaquina.
 
 Praia abrigada tem vento de terra: cuidado com boia, prancha e inflável. Abrigo do vento não garante mar calmo. Siga os guarda-vidas.
@@ -11,4 +11,4 @@ Previsão sujeita a mudança. Não substitui avisos da Defesa Civil e do INMET.
 
 Dados: MET Norway (CC BY 4.0), adaptados.
 
-#florianopolis #floripa #praia #vento #previsaodotempo
+#florianopolis #praiasdefloripa #previsaodotempo #canasvieiras #jurere
