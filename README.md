@@ -63,6 +63,18 @@ python3 publicar.py --dia AAAA-MM-DD --imagem URL    # ensaio
 
 O contato é uma exigência da MET Norway e segue no cabeçalho `User-Agent`.
 
+### Reels
+
+`reel.py` gera vídeos verticais (1080x1920, 30 fps, sem áudio) com o vento animado sobre o contorno da ilha. Requer `python3-numpy` e `ffmpeg`.
+
+```bash
+python3 reel.py virada --contato EMAIL    # previsão das 21h de 31/12 às 2h de 01/01
+python3 reel.py vira_vento                # nordeste e sul, com as classes das praias
+python3 reel.py boia                      # vento de terra e segurança
+```
+
+Cada vídeo sai em `reels/` com capa JPG e legenda TXT. A publicação é manual. As partículas ilustram a direção do vento; não são um campo de vento simulado.
+
 ### Hospedagens
 
 O cadastro fica em `clientes.toml`, que é público e aceita somente três campos:
@@ -106,6 +118,10 @@ python3 -m unittest discover -s tests -v
 ### Dados
 
 Previsão: [MET Norway](https://api.met.no/), licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), com adaptações.
+
+Contorno da ilha e do continente: [GSHHG](https://www.soest.hawaii.edu/pwessel/gshhg/) 2.3.7, resolução total, licença LGPL. Wessel, P. e Smith, W. H. F. (1996), A global, self-consistent, hierarchical, high-resolution shoreline database, *J. Geophys. Res.*, 101(B4), 8741-8743.
+
+Posições das praias no mapa: © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL.
 
 ### Autor
 
@@ -176,6 +192,18 @@ python3 publicar.py --dia YYYY-MM-DD --imagem URL    # dry run
 
 The contact is required by MET Norway and is sent in the `User-Agent` header.
 
+### Reels
+
+`reel.py` builds vertical videos (1080x1920, 30 fps, no audio) with animated wind over the island outline. It requires `python3-numpy` and `ffmpeg`.
+
+```bash
+python3 reel.py virada --contato EMAIL    # forecast from 21:00 on 31 Dec to 02:00 on 1 Jan
+python3 reel.py vira_vento                # northeast and south winds, with beach classes
+python3 reel.py boia                      # offshore wind and safety
+```
+
+Each video is written to `reels/` with a JPG cover and a TXT caption. Publishing is manual. The particles illustrate wind direction; they are not a simulated wind field.
+
 ### Guesthouses
 
 The list lives in `clientes.toml`, which is public and accepts only three fields: `slug`, `nome` (name) and `ativo` (active). With `ativo = false`, the page is gone after the next update. Demo: [Pousada Exemplo](https://diasvinicius99.github.io/windward/p/pousada-exemplo/).
@@ -203,6 +231,10 @@ python3 -m unittest discover -s tests -v
 ### Data
 
 Forecast: [MET Norway](https://api.met.no/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license, adapted.
+
+Island and mainland outline: [GSHHG](https://www.soest.hawaii.edu/pwessel/gshhg/) 2.3.7, full resolution, LGPL license. Wessel, P. and Smith, W. H. F. (1996), A global, self-consistent, hierarchical, high-resolution shoreline database, *J. Geophys. Res.*, 101(B4), 8741-8743.
+
+Beach positions on the map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
 
 ### Author
 

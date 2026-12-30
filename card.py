@@ -58,6 +58,7 @@ def ler(bruto):
         horas[h.replace(tzinfo=None)] = {
             "temp": i["air_temperature"], "dir": i["wind_from_direction"],
             "vento": i["wind_speed"] * 3.6,
+            "nuvens": i.get("cloud_area_fraction"),
             "chuva": d["next_1_hours"]["details"]["precipitation_amount"]}
     return horas
 

@@ -18,6 +18,7 @@ import paginas
 import praias
 import publicar
 import qr
+import reel
 import renovar_token
 
 DIA = "2026-12-31"
@@ -222,6 +223,57 @@ class Cartaz(unittest.TestCase):
     def test_tamanho_a5(self):
         for nome in ("Sol", "Pousada Residencial Recanto das Gaivotas da Armação"):
             self.assertEqual(qr.cartaz(nome, clientes.endereco("x")).size, (1748, 2480))
+
+
+class Reels(unittest.TestCase):
+    def bruto(self, **k):
+        b = previsao(horas=30, **k)
+        b["properties"]["meta"] = {"updated_at": "2026-12-30T17:18:15Z"}
+        for t in b["properties"]["timeseries"]:
+            t["data"]["instant"]["details"]["cloud_area_fraction"] = 100.0
+        return b
+
+    def roteiros(self):
+        return {n: f(self.bruto()) for n, f in reel.VIDEOS.items()}
+
+    def test_formato_dos_roteiros(self):
+        for nome, r in self.roteiros().items():
+            self.assertTrue(8 <= r["duracao"] <= 12)
+            telas = r["telas"]
+            self.assertEqual((telas[0]["ini"], telas[-1]["fim"]), (0, r["duracao"]))
+            for a, b in zip(telas, telas[1:]):
+                self.assertEqual(a["fim"], b["ini"])
+            for i, s in enumerate(telas):
+                palavras = " ".join(x for x, _ in s["linhas"]).split()
+                # Exceção: a abertura de "boia" é uma frase definida, com 9 palavras.
+                self.assertLessEqual(len(palavras), 9 if (nome, i) == ("boia", 0) else 8, palavras)
+            self.assertLessEqual(len(r["legenda"]), 4)
+            self.assertLessEqual(r["legenda"][-1].count("#"), 5)
+            self.assertNotRegex(str(r), "[\u2013\u2014]")
+
+    def test_contagem_das_classes(self):
+        self.assertEqual(reel.mudam(), 17)
+        self.assertEqual(reel.contagem(45), {"abrigada": 2, "lateral": 11, "exposta": 6})
+        self.assertEqual(reel.contagem(180), {"abrigada": 8, "lateral": 5, "exposta": 6})
+
+    def test_virada_responde_a_pergunta(self):
+        chuva = lambda total: reel.virada(self.bruto(chuva=lambda h: total if h == 24 else 0))["telas"][1]["linhas"][0][0]
+        self.assertEqual([chuva(x) for x in (0, .4, 3, 12)],
+                         ["Sem chuva prevista", "Pouca: 0,4 mm", "Sim, fraca: 3,0 mm", "Sim: 12,0 mm"])
+        with self.assertRaises(SystemExit):
+            reel.virada(self.bruto(vento=13))
+
+    def test_texto_na_area_segura_e_ciclo_fechado(self):
+        for r in self.roteiros().values():
+            c = reel.Cena(r)
+            liso = reel.Image.new("RGB", (reel.L, reel.A), reel.MAR)
+            for k in range(len(r["telas"])):
+                x0, y0, x1, y1 = reel.ImageChops.difference(liso, c.texto(liso, k, 1)).getbbox()
+                self.assertTrue(x0 >= 60 and x1 <= 1020 and y0 >= 270 and y1 <= 1250, (x0, y0, x1, y1))
+            self.assertEqual([c.opacidade(k, 0) for k in range(len(r["telas"]))][0], 1)
+            quadros = [reel.np.asarray(c.quadro(k), int) for k in (c.n - 1, c.n, 1)]
+            emenda, normal = abs(quadros[1] - quadros[0]).mean(), abs(quadros[2] - quadros[1]).mean()
+            self.assertLess(emenda, 2.5 * normal + 1)
 
 
 class Token(unittest.TestCase):

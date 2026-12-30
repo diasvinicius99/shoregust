@@ -10,5 +10,5 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update -q && sudo apt-get install -yq python3-pil python3-qrcode fonts-inter
+      - run: sudo apt-get update -q && sudo apt-get install -yq python3-pil python3-numpy python3-qrcode fonts-inter
       - run: /usr/bin/python3 -m unittest discover -s tests -v
