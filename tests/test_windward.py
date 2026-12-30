@@ -72,11 +72,11 @@ class Card(unittest.TestCase):
         self.assertTrue(resumo(direcao=lambda h: 0 if h < 14 else 180)["variavel"])
 
     def test_trava(self):
-        self.assertEqual(resumo(vento=60 / 3.6)["estado"], "trava")
-        self.assertEqual(resumo(vento=59 / 3.6)["estado"], "ok")
+        self.assertEqual(resumo(vento=45 / 3.6)["estado"], "trava")
+        self.assertEqual(resumo(vento=44 / 3.6)["estado"], "ok")
         self.assertEqual(resumo(chuva=lambda h: 50 if h == 2 else 0)["estado"], "trava")
         self.assertEqual(resumo(chuva=lambda h: 49 if h == 2 else 0)["estado"], "ok")
-        self.assertEqual(resumo(vento=lambda h: 17 if h == 22 else 5)["estado"], "trava")
+        self.assertEqual(resumo(vento=lambda h: 13 if h == 22 else 5)["estado"], "trava")
 
     def test_previsao_incompleta(self):
         with self.assertRaises(SystemExit):

@@ -23,7 +23,7 @@ from praias import SETORES, ranking, setor
 AQUI = Path(__file__).resolve().parent
 BRT = ZoneInfo("America/Sao_Paulo")
 URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=-27.58&lon=-48.54"
-LIMITE_VENTO = 60  # km/h
+LIMITE_VENTO = 45  # km/h, média horária; com fator de rajada de cerca de 1,4, rajadas de uns 63 km/h
 LIMITE_CHUVA = 50  # mm no dia
 SEMANA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 CREDITO = "Dados: MET Norway (CC BY 4.0), adaptados"
@@ -172,7 +172,7 @@ def legenda(r):
 
 def aviso(r):
     return (f"Card de {r['dia']} não gerado.\n\n"
-            f"- Vento máximo no dia: {r['vento_dia']} km/h (limite: {LIMITE_VENTO})\n"
+            f"- Vento médio horário máximo no dia: {r['vento_dia']} km/h (limite: {LIMITE_VENTO})\n"
             f"- Chuva no dia: {virgula(r['chuva'])} mm (limite: {LIMITE_CHUVA})\n\n"
             "As páginas das hospedagens mostram o aviso e indicam a Defesa Civil. "
             f"Nada será publicado no Instagram para essa data.\n\n{CREDITO}.\n")

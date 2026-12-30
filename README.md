@@ -39,7 +39,7 @@ Limitações:
 
 ### Tempo severo e falhas
 
-Com vento médio de 60 km/h ou mais, ou chuva de 50 mm ou mais no dia, nenhum card é gerado, uma issue é aberta e as páginas mostram um aviso com indicação da Defesa Civil.
+Com vento médio horário de 45 km/h ou mais, ou chuva de 50 mm ou mais no dia, nenhum card é gerado, uma issue é aberta e as páginas mostram um aviso com indicação da Defesa Civil. Como a fonte não traz rajadas, o limite de vento considera um fator de rajada aproximado de 1,4: 45 km/h de vento médio correspondem a rajadas de cerca de 63 km/h.
 
 Se a atualização falhar, as páginas passam a mostrar "previsão indisponível". O mesmo ocorre se o próprio workflow não rodar: cada página compara a data da previsão com o dia atual em Brasília e oculta dados vencidos.
 
@@ -152,7 +152,7 @@ Limitations:
 
 ### Severe weather and failures
 
-With mean wind of 60 km/h or more, or 50 mm of rain or more in the day, no card is built, an issue is opened and the pages show a warning pointing to Civil Defense.
+With hourly mean wind of 45 km/h or more, or 50 mm of rain or more in the day, no card is built, an issue is opened and the pages show a warning pointing to Civil Defense. As the source has no gusts, the wind limit assumes an approximate gust factor of 1.4: 45 km/h of mean wind corresponds to gusts of about 63 km/h.
 
 If the update fails, the pages switch to "forecast unavailable". The same happens if the workflow itself does not run: each page compares the forecast date with the current day in Brasília and hides expired data.
 
