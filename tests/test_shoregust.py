@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 import card
+import card_reserva
 import clientes
 import paginas
 import praias
@@ -302,14 +304,88 @@ class Virada(unittest.TestCase):
         for (mm, texto), esperado in casos.items():
             self.assertEqual(virada.resposta(mm, texto), esperado)
 
+    def cidade(self, nome, mm, inmet, *graus):
+        av = [{"tipo": "Tempestade", "nivel": n, "grau": virada.NIVEIS[n], "ini": datetime(2026, 12, 31),
+               "fim": datetime(2027, 1, 1, 23, 59)} for n in graus]
+        return {"nome": nome, "mm": mm, "inmet": inmet, "resposta": virada.resposta(mm, inmet), "avisos": av, "outros": [],
+                "temp": 22, "pico": 23}
+
     def test_ordem_unica_e_abertura(self):
-        lista = [{"nome": n, "mm": mm, "inmet": x, "resposta": virada.resposta(mm, x)} for n, mm, x in
-                 (("A", 5, "Chuva"), ("B", 0, "Pancadas de chuva"), ("C", .3, "Nublado"), ("D", 0, "Nublado"),
-                  ("E", 0, "Chuva isolada"), ("F", .3, "Chuva isolada"))]
+        c = self.cidade
+        lista = [c("H", 0, "Nublado", "Grande Perigo"), c("G", 9, "Chuva", "Perigo Potencial"), c("A", 5, "Chuva"),
+                 c("I", 2, "Chuva", "Perigo"), c("B", 0, "Pancadas de chuva"), c("C", .3, "Nublado"),
+                 c("D", 0, "Nublado"), c("E", 0, "Chuva isolada"), c("F", .3, "Chuva isolada")]
         ordem = virada.ordenar(lista)
-        self.assertEqual("".join(c["nome"] for c in ordem), "DEBCFA")
-        self.assertIn("ÚLTIMA", str(virada.abertura(ordem)))
-        self.assertIn("VAI CHOVER", str(virada.abertura(ordem[:-1])))
+        self.assertEqual("".join(x["nome"] for x in ordem), "DEBCFAGIH")
+        self.assertIn("VAI CHOVER", str(virada.abertura(ordem)))
+        self.assertIn("ÚLTIMA", str(virada.abertura(ordem[:6])))
+        self.assertEqual(virada.entradas(ordem[4:8]), [1.8, 3.6, 5.4, 8.0, 10.6])
+        self.assertEqual(virada.duracao(ordem[4:8]), 12.8)
+        self.assertAlmostEqual(virada.duracao([lista[2]] * 8 + [lista[1]] * 2), 23.6)
+
+    def test_so_chuva_e_tempestade_trocam_a_tela(self):
+        a = [{"tipo": x} for x in ("Onda de Calor", "Chuvas Intensas", "Tempestade", "Acumulado de Chuva", "Baixa Umidade")]
+        self.assertEqual([x["tipo"] for x in virada.na_tela(a)], ["Chuvas Intensas", "Tempestade", "Acumulado de Chuva"])
+
+    def test_ritmo_e_emenda(self):
+        lista = [self.cidade("Curitiba", .3, "Chuva"), self.cidade("Florianópolis", 0, "Nublado", "Perigo Potencial")]
+        f = virada.Contagem(lista)
+        n = round(f.T * 30)
+        som = virada.np.frombuffer(virada.som(lista), "<i2")
+        self.assertEqual(len(som), round(f.T * virada.TAXA) * 2)
+        vistos = {}
+        real = virada.escrever
+
+        def espiar(im, linhas, y, dt=1, *a, **k):
+            vistos.setdefault(q, []).append(dt)
+            real(im, linhas, y, dt, *a, **k)
+        with mock.patch.object(virada, "escrever", espiar):
+            for q in (round(f.entra[0] * 30), round(f.entra[0] * 30) + 5):
+                f.quadro(q)
+        a, b = vistos.values()
+        self.assertEqual(len(a), len(b))  # todos os textos já no primeiro quadro
+        self.assertTrue(all(x >= .2 for x in b))  # entrada concluída em menos de 0,17 s
+        liso = [virada.np.asarray(f.fundo("#1D4E89", "#07162B", k / 30), int) for k in (n - 1, n, n + 1)]
+        self.assertLess(abs(liso[1] - liso[0]).mean(), 1.5 * abs(liso[2] - liso[1]).mean() + .5)
+
+    def test_tela_com_e_sem_aviso(self):
+        lista = [self.cidade("Curitiba", .3, "Chuva"), self.cidade("Florianópolis", 0, "Nublado", "Perigo Potencial")]
+        textos = []
+        real = virada.escrever
+
+        def espiar(im, linhas, *a, **k):
+            textos.extend(x for x, _ in linhas)
+            real(im, linhas, *a, **k)
+        filme = virada.Contagem(lista)
+        with mock.patch.object(virada, "escrever", espiar):
+            filme.quadro(round((filme.entra[1] - .1) * 30))
+            sem, textos = textos, []
+            filme.quadro(round((filme.entra[1] + .5) * 30))
+            com, textos = textos, []
+            filme.quadro(round((filme.T - .1) * 30))
+        self.assertIn("CHUVA FRACA", sem)
+        self.assertNotIn("TEM AVISO", sem)
+        self.assertEqual(com, ["FLORIANÓPOLIS", "TEM AVISO", "DO INMET", "Tempestade", "Perigo Potencial",
+                               "31/12 0h a 01/01 23h59"])
+        self.assertIn("Avisos: avisos.inmet.gov.br", textos)
+
+    def test_inmet_fora_do_ar(self):
+        inmet = {c[2]: {"31/12/2026": {"noite": {"resumo": "Chuva"}}} for c in virada.CIDADES.values()}
+        falhas = (OSError("fora do ar"), ValueError("html"), {}, [], {"hoje": None, "futuro": None},
+                  {"hoje": [{}], "futuro": []})
+        for falha in falhas:
+            def baixar(url, contato=None):
+                if url == virada.AVISOS:
+                    if isinstance(falha, Exception):
+                        raise falha
+                    return falha
+                return inmet if "inmet" in url else previsao(horas=30)
+            with mock.patch.object(virada, "baixar", baixar), mock.patch.object(virada, "gravar") as gravar, \
+                    mock.patch.object(virada, "concluir") as concluir, mock.patch.object(sys, "argv", ["v"]):
+                with self.assertRaisesRegex(SystemExit, "não gerado"):
+                    virada.main()
+            gravar.assert_not_called()
+            concluir.assert_not_called()
 
     def test_dado_por_cidade(self):
         inmet = {"4314902": {"31/12/2026": {"noite": {"resumo": "Chuva"}}}}
@@ -328,13 +404,21 @@ class Virada(unittest.TestCase):
                 self.assertLessEqual(a.any(axis=0).nonzero()[0].max(), 1016)
 
     def test_avisos_na_janela(self):
-        def a(d, i, f, cod):
-            return {"descricao": d, "data_inicio": i[:10], "hora_inicio": i[11:], "data_fim": f[:10],
-                    "hora_fim": f[11:], "encerrado": False, "geocodes": cod}
-        r = virada.com_aviso({"hoje": [a("Tempestade", "2026-12-30 09:00", "2026-12-30 23:59", "4314902")], "futuro": [
-            a("Tempestade", "2027-01-01 00:00", "2027-01-01 23:59", "4106902,4205407"),
-            a("Onda de Calor", "2026-12-27 08:45", "2027-01-02 23:59", "3550308")]})
-        self.assertEqual(r, ["Florianópolis", "Curitiba"])
+        def a(n, d, sev, i, f, cod, fim=False):
+            return {"id_aviso": n, "descricao": d, "severidade": sev, "data_inicio": i[:10], "hora_inicio": i[11:],
+                    "data_fim": f[:10], "hora_fim": f[11:], "encerrado": fim, "geocodes": cod}
+        pp = "Perigo Potencial"
+        onda = a(1, "Onda de Calor", "Grande Perigo", "2026-12-27 08:45", "2027-01-02 23:59", "3550308,4205407")
+        r = virada.ler_avisos({"hoje": [
+            onda, a(2, "Tempestade", "Perigo", "2026-12-30 09:00", "2026-12-30 23:59", "4314902")], "futuro": [
+            onda, a(3, "Tempestade", pp, "2026-12-31 00:00", "2026-12-31 23:59", "4205407"),
+            a(4, "Tempestade", pp, "2027-01-01 00:00", "2027-01-01 23:59", "4106902,4205407"),
+            a(5, "Baixa Umidade", pp, "2026-12-31 10:00", "2026-12-31 22:00", "2611606"),
+            a(6, "Tempestade", pp, "2026-12-31 10:00", "2027-01-01 22:00", "2927408", True)]})
+        v = {n: [(x["tipo"], x["nivel"], virada.validade(x)) for x in l] for n, l in r.items() if l}
+        calor = ("Onda de Calor", "Grande Perigo", "27/12 8h45 a 02/01 23h59")
+        self.assertEqual(v, {"São Paulo": [calor], "Curitiba": [("Tempestade", pp, "01/01 0h a 01/01 23h59")],
+                             "Florianópolis": [calor, ("Tempestade", pp, "31/12 0h a 01/01 23h59")]})
 
     def test_soma_das_22h_as_2h(self):
         inmet = {"4314902": {"31/12/2026": {"noite": {"resumo": "Chuva"}}}}
@@ -345,12 +429,62 @@ class Virada(unittest.TestCase):
 
     def test_legendas(self):
         g = datetime(2026, 12, 30, 14, 18)
-        lst = [{"nome": "A", "mm": 0, "resposta": "seco"}]
-        for linhas, maximo in ((satelite.legenda(g, g), 3), (virada.legenda(lst, g, ["X", "Y", "Z"]), 4)):
+        lst = [self.cidade("A", 0, "Nublado"), self.cidade("B", 0, "Nublado", "Perigo")]
+        for linhas, maximo in ((satelite.legenda(g, g), 3), (virada.legenda(lst, g), 4)):
             self.assertLessEqual(len(linhas), maximo)
             self.assertEqual(linhas[-1].count("#"), 5)
             self.assertNotRegex(linhas[-1], "flori")
             self.assertNotRegex(" ".join(linhas), "[\u2013\u2014]|tempestade|alerta|perigo")
+        self.assertIn("Tempestade (Perigo) em B.", virada.legenda(lst, g)[1])
+
+
+class Reserva(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.origem, local = Path(t.name) / "origem.git", Path(t.name) / "local"
+
+        def git(*a, pasta=None):
+            return subprocess.run(["git", *map(str, a)], cwd=pasta, check=True, capture_output=True, text=True).stdout
+        self.git = git
+        git("init", "-q", "--bare", "-b", "main", self.origem)
+        git("clone", "-q", self.origem, local)
+        (local / "cards").mkdir()
+        (local / "cards" / "2026-12-30.jpg").write_text("x")
+        # card.py de mentira: gera o arquivo, menos no dia da trava.
+        (local / "card.py").write_text(
+            "import sys\nd = sys.argv[2]\nif d != '2027-01-09':\n"
+            "    [open(f'cards/{d}.{e}', 'w').write(d) for e in ('jpg', 'txt')]\n")
+        git("checkout", "-qb", "main", pasta=local)
+        git("add", "-A", pasta=local)
+        git("-c", "user.name=T", "-c", "user.email=t@t", "commit", "-qm", "base", pasta=local)
+        git("push", "-q", "origin", "main", pasta=local)
+        for k in ("AUTHOR", "COMMITTER"):
+            p = mock.patch.dict("os.environ", {f"GIT_{k}_NAME": "T", f"GIT_{k}_EMAIL": "t@t"})
+            p.start()
+            self.addCleanup(p.stop)
+
+    def executar(self, dia, simular=False):
+        real = subprocess.run
+
+        def run(cmd, **k):
+            if cmd[:2] == ["git", "config"] and len(cmd) == 3:
+                return subprocess.CompletedProcess(cmd, 0, "T\n")
+            return real(cmd, **k)
+        with mock.patch.object(card_reserva.subprocess, "run", run), contextlib.redirect_stdout(io.StringIO()):
+            return card_reserva.executar(dia, simular, f"file://{self.origem}")
+
+    def arquivos(self):
+        return self.git("ls-tree", "-r", "--name-only", "main", "cards", pasta=self.origem).split()
+
+    def test_casos(self):
+        self.assertEqual(self.executar("2026-12-30"), "existe")
+        self.assertEqual(self.executar("2026-12-31", simular=True), "simulado")
+        self.assertEqual(self.executar("2027-01-09"), "trava")
+        self.assertEqual(self.arquivos(), ["cards/2026-12-30.jpg"])
+        self.assertEqual(self.executar("2026-12-31"), "enviado")
+        self.assertEqual(self.executar("2026-12-31"), "existe")
+        self.assertEqual(self.arquivos(), ["cards/2026-12-30.jpg", "cards/2026-12-31.jpg", "cards/2026-12-31.txt"])
 
 
 class Token(unittest.TestCase):

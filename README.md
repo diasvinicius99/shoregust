@@ -74,7 +74,7 @@ python3 reel.py boia                # vento de terra e segurança
 ```
 
 - `satelite.py` mostra somente as imagens reais das últimas 9 h, com a hora de cada uma e sem previsão. A frase "nuvens de oeste para leste" descreve a animação de 30/12/2026; confira o movimento antes de reutilizar.
-- `virada.py` soma a chuva da MET Norway das 22h às 2h e confere com o INMET para a noite de 31/12: "seco", as duas fontes sem chuva; "chuva fraca", as duas com chuva e menos de 1 mm; "leva guarda-chuva", as duas com chuva e 1 mm ou mais; "pode pingar", as fontes divergem. Cada cidade mostra os milímetros e a hora de maior volume ou, sem chuva, a temperatura à meia-noite. A ordem vai da mais seca à mais chuvosa, pelos milímetros e, no empate, pelo INMET. A legenda cita as capitais com aviso do INMET em vigor na virada.
+- `virada.py` soma a chuva da MET Norway das 22h às 2h e confere com o INMET para a noite de 31/12: "seco", as duas fontes sem chuva; "chuva fraca", as duas com chuva e menos de 1 mm; "leva guarda-chuva", as duas com chuva e 1 mm ou mais; "pode pingar", as fontes divergem. Cada cidade mostra os milímetros e a hora de maior volume ou, sem chuva, a temperatura à meia-noite. A ordem vai da mais seca à mais chuvosa, pelos milímetros e, no empate, pelo INMET. Cidade com aviso de chuva ou tempestade do INMET em vigor entre 22h e 2h mostra somente o aviso, com tipo, nível e validade, e vem depois das demais, da menor para a maior severidade. Outros avisos, como onda de calor, vão na legenda. Sem resposta do INMET, o vídeo não é gerado.
 - O som é sintetizado pelo próprio código. Em `reel.py`, as partículas ilustram a direção do vento; não são um campo simulado.
 
 ### Hospedagens
@@ -105,7 +105,9 @@ Uma data já registrada em `publicados.json`, ou presente nas legendas recentes 
 
 A publicação usa `graph.facebook.com` com o [Unified Login](https://developers.facebook.com/documentation/instagram-platform/content-publishing) da Meta. O token de usuário do sistema, na configuração padrão, não expira.
 
-`renovar_token.py` e o timer em `systemd/` servem apenas a tokens do login antigo (`graph.instagram.com`), que vencem em 60 dias. Mantenha o timer desativado com o token atual.
+`renovar_token.py` e o timer `shoregust-token` servem apenas a tokens do login antigo (`graph.instagram.com`), que vencem em 60 dias. Mantenha o timer desativado com o token atual.
+
+`card_reserva.py`, com o timer `shoregust-card` (18h40), é o plano B: se o card do dia seguinte não estiver no repositório, gera e envia. Não publica no Instagram nem atualiza as páginas. Ensaio: `python3 card_reserva.py --simular`.
 
 ### Testes
 
@@ -203,7 +205,7 @@ python3 reel.py boia                # offshore wind and safety
 ```
 
 - `satelite.py` shows only the real images of the last 9 h, each with its own time and with no forecast. The line "nuvens de oeste para leste" (clouds from west to east) describes the animation of 30 Dec 2026; check the motion before reusing it.
-- `virada.py` adds up MET Norway rain from 22:00 to 02:00 and checks it against INMET for the night of 31 Dec: "seco" (dry), no rain in either source; "chuva fraca" (light rain), rain in both and less than 1 mm; "leva guarda-chuva" (take an umbrella), rain in both and 1 mm or more; "pode pingar" (it may drizzle), the sources disagree. Each city shows the millimetres and the wettest hour or, with no rain, the temperature at midnight. The order runs from driest to wettest, by millimetres and, in a tie, by INMET. The caption names the capitals under an INMET warning at midnight.
+- `virada.py` adds up MET Norway rain from 22:00 to 02:00 and checks it against INMET for the night of 31 Dec: "seco" (dry), no rain in either source; "chuva fraca" (light rain), rain in both and less than 1 mm; "leva guarda-chuva" (take an umbrella), rain in both and 1 mm or more; "pode pingar" (it may drizzle), the sources disagree. Each city shows the millimetres and the wettest hour or, with no rain, the temperature at midnight. The order runs from driest to wettest, by millimetres and, in a tie, by INMET. A city under an INMET rain or storm warning between 22:00 and 02:00 shows only the warning, with its type, level and validity, and comes after the others, from lowest to highest severity. Other warnings, such as heat waves, go in the caption. If INMET does not respond, no video is generated.
 - The sound is synthesized by the code itself. In `reel.py`, the particles illustrate wind direction; they are not a simulated field.
 
 ### Guesthouses
@@ -225,7 +227,9 @@ A date already recorded in `publicados.json`, or found in the account's recent c
 
 Publishing uses `graph.facebook.com` with Meta's [Unified Login](https://developers.facebook.com/documentation/instagram-platform/content-publishing). The system user token does not expire in the default configuration.
 
-`renovar_token.py` and the timer in `systemd/` only serve tokens from the old login (`graph.instagram.com`), which expire in 60 days. Keep the timer disabled with the current token.
+`renovar_token.py` and the `shoregust-token` timer only serve tokens from the old login (`graph.instagram.com`), which expire in 60 days. Keep the timer disabled with the current token.
+
+`card_reserva.py`, with the `shoregust-card` timer (18:40), is the fallback: if the next day's card is not in the repository, it generates and pushes it. It does not post to Instagram or update the pages. Dry run: `python3 card_reserva.py --simular`.
 
 ### Tests
 

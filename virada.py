@@ -6,7 +6,10 @@ uso: python3 virada.py [--destino PASTA]
 Baixa a MET Norway (22h de 31/12 às 2h de 01/01), o INMET (noite de 31/12) e os
 avisos do INMET. Respostas: "seco", as duas fontes sem chuva; "chuva fraca", as duas
 com chuva e menos de 1 mm; "leva guarda-chuva", as duas com chuva e 1 mm ou mais;
-"pode pingar", as fontes divergem. Ordem: pelos milímetros; no empate, pelo INMET.
+"pode pingar", as fontes divergem. Cidade com aviso de chuva ou tempestade do INMET em
+vigor entre 22h e 2h mostra só o aviso (tipo, nível e validade), que prevalece sobre os milímetros. Ordem:
+sem aviso, pelos milímetros e, no empate, pelo INMET; depois, com aviso, pela severidade.
+Avisos de outro tipo, como onda de calor, vão na legenda. Sem resposta completa do INMET, o vídeo não é gerado.
 """
 import argparse
 import math
@@ -38,8 +41,11 @@ INICIO = datetime(2026, 12, 31, 22)
 CHUVA_MM = 1.0
 CORES = {"seco": ("#E08A1E", "#5B2A0C"), "pode pingar": ("#1C8C93", "#08323F"),
          "chuva fraca": ("#5A6FA8", "#141C3D"),
-         "leva guarda-chuva": ("#3566D6", "#0D1C4F")}
-ABERTURA, PASSO, FIM, ASSINA, T = 1.8, 1.0, 12.0, 12.8, 13.8  # s; a última cidade fica 1,2 s
+         "leva guarda-chuva": ("#3566D6", "#0D1C4F"), "aviso": ("#8A4468", "#2A1020")}
+NIVEIS = {"Perigo Potencial": 1, "Perigo": 2, "Grande Perigo": 3}
+TELA = ("chuva", "tempestade")  # tipos de aviso que trocam a tela da cidade
+ABERTURA, SEM_AVISO, COM_AVISO, FINAL, ASSINA, MAXIMO = 1.8, 1.8, 2.6, 2.2, .5, 24  # s
+ENTRADA, CLARAO = .15, .1  # s: entrada do texto e clarão da troca
 
 
 # Previsão -----------------------------------------------------------------
@@ -84,24 +90,76 @@ def dado(c):
     return f"{c['temp']} °C à meia-noite"
 
 
+def ler_avisos(bruto):
+    """Avisos do INMET em vigor entre 22h e 2h, por capital, do mais ao menos severo."""
+    r = {n: [] for n in CIDADES}
+    unicos = {a["id_aviso"]: a for grupo in ("hoje", "futuro") for a in bruto[grupo] if not a["encerrado"]}
+    for a in unicos.values():
+        ini, fim = (datetime.fromisoformat(f"{a['data_' + x][:10]} {a['hora_' + x]}") for x in ("inicio", "fim"))
+        if ini >= INICIO + timedelta(hours=4) or fim <= INICIO:
+            continue
+        codigos = set(a["geocodes"].replace(" ", "").split(","))
+        for n, c in CIDADES.items():
+            if c[2] in codigos:
+                r[n].append({"tipo": a["descricao"], "nivel": a["severidade"], "grau": NIVEIS[a["severidade"]],
+                             "ini": ini, "fim": fim})
+    for n, lista in r.items():
+        juntos = []
+        for a in sorted(lista, key=lambda a: a["ini"]):
+            # Avisos iguais e seguidos (23h59 e 0h) valem como um período só.
+            igual = next((b for b in juntos if (b["tipo"], b["nivel"]) == (a["tipo"], a["nivel"])
+                          and a["ini"] <= b["fim"] + timedelta(minutes=1)), None)
+            if igual:
+                igual["fim"] = max(igual["fim"], a["fim"])
+            else:
+                juntos.append(a)
+        r[n] = sorted(juntos, key=lambda a: -a["grau"])
+    return r
+
+
+def consultar_avisos():
+    try:
+        return ler_avisos(baixar(AVISOS))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise SystemExit(f"avisos do INMET indisponíveis ({type(e).__name__}: {e}). Vídeo não gerado; "
+                         "o que está na pasta é antigo, não publique")
+
+
+def na_tela(avisos):
+    return [a for a in avisos if any(p in a["tipo"].lower() for p in TELA)]
+
+
+def validade(a):
+    def hora(h):
+        return f"{h:%d/%m} {h.hour}h" + (f"{h:%M}" if h.minute else "")
+    return f"{hora(a['ini'])} a {hora(a['fim'])}"
+
+
 def ordenar(lista):
-    """Do mais seco ao mais chuvoso: milímetros; no empate, INMET; depois, a ordem de CIDADES."""
-    return sorted(lista, key=lambda c: (c["mm"], nivel_inmet(c["inmet"])))
+    """Sem aviso, do mais seco ao mais chuvoso; depois, com aviso, do menos ao mais severo."""
+    return sorted(lista, key=lambda c: (c["avisos"][0]["grau"] if c["avisos"] else 0, c["mm"], nivel_inmet(c["inmet"])))
 
 
-def com_aviso(avisos):
-    """Capitais com aviso de chuva ou tempestade do INMET em vigor entre 22h e 2h."""
-    def quando(a, x):
-        return datetime.fromisoformat(f"{a['data_' + x][:10]} {a['hora_' + x]}")
-    codigos = " ".join(str(a["geocodes"]) for grupo in avisos.values() for a in grupo
-                       if any(p in a["descricao"].lower() for p in ("chuva", "tempestade")) and not a["encerrado"]
-                       and quando(a, "inicio") < INICIO + timedelta(hours=4) and quando(a, "fim") > INICIO)
-    return [n for n, c in CIDADES.items() if c[2] in codigos]
+def entradas(lista):
+    """Instante de entrada de cada cidade e, por último, o da tela final."""
+    r = [ABERTURA]
+    for c in lista:
+        r.append(round(r[-1] + (COM_AVISO if c["avisos"] else SEM_AVISO), 3))
+    return r
+
+
+def duracao(lista):
+    return round(entradas(lista)[-1] + FINAL, 3)
+
+
+def batida(tempo_de_tela):
+    """Intervalo entre batidas, perto de 0,6 s, com número inteiro delas por tela."""
+    return tempo_de_tela / round(tempo_de_tela / .6)
 
 
 def abertura(lista):
     """Só promete chuva na última cidade se as duas fontes confirmarem."""
-    if lista[-1]["resposta"] == "leva guarda-chuva":
+    if lista[-1]["resposta"] == "leva guarda-chuva" and not lista[-1]["avisos"]:
         return [("A ÚLTIMA", BRANCO), ("CIDADE VAI", BRANCO), ("SE MOLHAR", AMARELO)]
     return [("VAI CHOVER", BRANCO), ("NA VIRADA?", AMARELO)]
 
@@ -153,42 +211,77 @@ def simbolo(tipo, t):
 
 class Contagem:
     def __init__(self, lista):
-        self.lista = lista
+        self.lista, self.entra, self.T = lista, entradas(lista), duracao(lista)
         self.y, self.x = np.mgrid[0:A:4, 0:L:4].astype("float32")
+        g = np.random.default_rng(12)
+        self.pontos = g.uniform((-.1, -.1, .3, 0), (1.1, 1.1, 1, 1), (130, 4))  # x, y, tamanho e fase
 
     def fundo(self, claro, escuro, s, clarao=0):
         """Luz que gira uma volta por vídeo, para emendar o fim com o começo."""
-        a = 2 * math.pi * s / T
+        a = 2 * math.pi * s / self.T
         cx, cy = 540 + 380 * math.cos(a), 800 + 420 * math.sin(a)
         f = np.exp(-((self.x - cx) ** 2 + (self.y - cy) ** 2) / (2 * 620 ** 2))[..., None]
-        im = rgb(escuro) + (rgb(claro) - rgb(escuro)) * f + 90 * clarao
+        im = rgb(escuro) + (rgb(claro) - rgb(escuro)) * f + 45 * clarao
         return Image.fromarray(np.clip(im, 0, 255).astype("uint8")).resize((L, A), Image.BILINEAR)
 
+    def mover(self, im, gotas, s, zoom):
+        """Estrelas (gotas = 0) ou chuva atrás do texto, com aproximação lenta."""
+        camada = Image.new("RGBA", (L, A))
+        d = ImageDraw.Draw(camada)
+        for x, y, tam, fase in self.pontos[:gotas or 90]:
+            if gotas:
+                y = (y + .1 + s * (.55 + .5 * tam)) % 1.2 - .1
+            px, py = 540 + (x - .5) * L * zoom, 960 + (y - .5) * A * zoom
+            if gotas:
+                d.line((px, py, px - 9 * tam, py + 62 * tam * zoom), fill=(205, 232, 255, int(95 * tam)), width=4)
+            else:
+                brilho = .5 + .5 * math.sin(2 * math.pi * (round(3 + 6 * fase) * s / self.T + fase))
+                r = 4.5 * tam * zoom
+                d.ellipse((px - r, py - r, px + r, py + r), fill=(255, 255, 255, int(50 + 130 * brilho)))
+        im.paste(camada, (0, 0), camada)
+
     def quadro(self, k):
-        s = (k % round(T * FPS)) / FPS
-        if ABERTURA <= s < FIM:
-            n = min(int((s - ABERTURA) / PASSO + 1e-6), len(self.lista) - 1)
-            c, t = self.lista[n], s - ABERTURA - n * PASSO
-            im = self.fundo(*CORES[c["resposta"]], s, math.exp(-14 * t))
-            colar(im, simbolo_em(c["resposta"], t))
+        s = (k % round(self.T * FPS)) / FPS
+        fim = self.entra[-1]
+        if ABERTURA <= s < fim:
+            n = max(i for i, e in enumerate(self.entra[:-1]) if e <= s + 1e-6)
+            c, t, tela = self.lista[n], s - self.entra[n], self.entra[n + 1] - self.entra[n]
+            aviso = c["avisos"][0] if c["avisos"] else None
+            tipo = "aviso" if aviso else c["resposta"]
+            im = self.fundo(*CORES[tipo], s, max(0, 1 - t / CLARAO))
+            self.mover(im, {"seco": 0, "pode pingar": 22, "chuva fraca": 55, "leva guarda-chuva": 120, "aviso": 70}[tipo],
+                       s, 1.02 + .05 * t)
+            if not aviso:
+                colar(im, simbolo_em(c["resposta"], t))
+            # O número pulsa a cada batida, junto com o som.
+            pulso = math.exp(-8 * (t % batida(tela)))
             conta = Image.new("RGBA", (L, A))
-            ImageDraw.Draw(conta).text((SEGURA[0], 262), str(len(self.lista) - n), font=letra(200), fill=(255, 255, 255, 110))
+            ImageDraw.Draw(conta).text((SEGURA[0], 445), str(len(self.lista) - n), font=letra(round(190 * (1 + .14 * pulso))),
+                                       fill=(255, 255, 255, int(120 + 120 * pulso)), anchor="ls")
             im.paste(conta, (0, 0), conta)
-            escrever(im, [(c["nome"].upper(), BRANCO)], 460, t, 165)
-            if t >= .1:
-                escrever(im, [(c["resposta"].upper(), AMARELO)], 860, t - .1, 140)
-            if t >= .2:
-                escrever(im, [(dado(c), BRANCO)], 1000, t - .2, 84)
+            dt = t * .2 / ENTRADA  # a entrada de escrever() dura 0,2 s
+            escrever(im, [(c["nome"].upper(), BRANCO)], 460, dt, 165)
+            if aviso:
+                escrever(im, [("TEM AVISO", AMARELO), ("DO INMET", AMARELO)], 640, dt, 130)
+                escrever(im, [(aviso["tipo"], BRANCO), (aviso["nivel"], BRANCO)], 915, dt, 84)
+                escrever(im, [(validade(aviso), BRANCO)], 1105, dt, 58, "ExtraBold")
+                creditos(im, ["Aviso oficial do INMET, pode mudar"])
+                return im
+            escrever(im, [(c["resposta"].upper(), AMARELO)], 860, dt, 140)
+            escrever(im, [(dado(c), BRANCO)], 1000, dt, 84)
         else:
             im = self.fundo("#1D4E89", "#07162B", s)
+            # Aproxima e afasta em um ciclo do vídeo, sem salto na emenda.
+            self.mover(im, 0, s, 1.08 - .06 * math.cos(2 * math.pi * s / self.T))
             if s < ABERTURA:
                 escrever(im, abertura(self.lista), 300, tam=190)
-                if s >= .9:
-                    escrever(im, [("10 CAPITAIS", BRANCO)], 940, s - .9, 130)
+                if s >= .6:
+                    escrever(im, [(f"{len(self.lista)} CAPITAIS", BRANCO)], 940, s - .6, 130)
             else:
-                escrever(im, [("FALTOU A SUA?", BRANCO), ("COMENTA", AMARELO)], 300, s - FIM, 190)
-                if s >= ASSINA:
-                    escrever(im, [("@shoregust", BRANCO)], 680, s - ASSINA, 100)
+                escrever(im, [("FALTOU A SUA?", BRANCO), ("COMENTA", AMARELO)], 300, s - fim, 190)
+                if s >= fim + ASSINA:
+                    escrever(im, [("@shoregust", BRANCO)], 680, s - fim - ASSINA, 100)
+                    escrever(im, [("Avisos: avisos.inmet.gov.br", AMARELO)], 830, s - fim - ASSINA, 68, "ExtraBold")
         escrever(im, [("previsão, pode mudar", BRANCO)], 1100, tam=48, peso="ExtraBold")
         creditos(im, [CREDITO, "Conferência: INMET"])
         return im
@@ -196,45 +289,54 @@ class Contagem:
 
 def simbolo_em(tipo, t):
     camada = Image.new("RGBA", (L, A))
-    k = 1 + .25 * math.exp(-10 * t)
+    k = 1 + .15 * math.exp(-20 * t)
     lado = round(250 * k)
     im = simbolo(tipo, t).resize((lado, lado), Image.LANCZOS)
     camada.paste(im, (540 - lado // 2, 740 - lado // 2), im)
     return camada
 
 
-def som():
-    """Pulso grave, um tique por cidade e golpe na última. Tudo sintetizado."""
-    n = round(T * TAXA)
+def som(lista):
+    """Um tique por cidade, batidas no ritmo do número e golpe na última. Tudo sintetizado."""
+    entra, total = entradas(lista), duracao(lista)
+    n = round(total * TAXA)
     t = np.arange(n) / TAXA
     g = np.random.default_rng(31)
-    leito = .05 * (1 + .5 * np.sin(2 * np.pi * 4 * t / T))
+    leito = .06 * (1 + .5 * np.sin(2 * np.pi * 6 * t / total))
     x = np.stack([leito * ruido(g, n, 160, .8) for _ in range(2)])
     chiado = ruido(g, n, 3200, .4)
-    for i in range(10):
-        u = np.maximum(t - ABERTURA - i * PASSO, 0)
-        liga = t >= ABERTURA + i * PASSO
-        # Tique seco, um pouco mais agudo a cada cidade.
-        x += liga * np.exp(-70 * u) * (.5 * np.sin(2 * np.pi * (880 + 45 * i) * u) + .16 * chiado)
-        x += impacto(t, ABERTURA + i * PASSO, 1.6, .22 + .02 * i)
-    x += impacto(t, ABERTURA + 9 * PASSO, 9, .75) * np.interp(t, [T - .8, T - .05], [1, 0])
+    for i, (ini, prox) in enumerate(zip(entra, entra[1:])):
+        for b in range(round((prox - ini) / batida(prox - ini))):
+            quando = ini + b * batida(prox - ini)
+            u, liga, forca = np.maximum(t - quando, 0), t >= quando, 1 if b == 0 else .3
+            # Tique seco, um pouco mais agudo a cada cidade; as batidas internas são mais leves.
+            x += forca * liga * np.exp(-70 * u) * (.5 * np.sin(2 * np.pi * (880 + 45 * i) * u) + .16 * chiado)
+            x += impacto(t, quando, 1.6, forca * (.24 + .02 * i))
+    ultima = entra[-2]
+    x += impacto(t, ultima, 9, .75) * np.interp(t, [total - .8, total - .05], [1, 0])
     # Crescendo de dois segundos até a última cidade.
-    fim = ABERTURA + 9 * PASSO
-    x += .16 * np.interp(t, [fim - 2, fim - .02, fim], [0, 1, 0]) * ruido(g, n, 900, .6)
+    x += .16 * np.interp(t, [ultima - 2, ultima - .02, ultima], [0, 1, 0]) * ruido(g, n, 900, .6)
     return fechar(x)
 
 
-def legenda(lista, atualizada, avisos=()):
-    gancho = ("A última cidade da lista é a que mais deve se molhar." if lista[-1]["resposta"] == "leva guarda-chuva"
-              else "Vai chover na virada?")
-    aviso = ""
-    if avisos:
-        nomes = " e ".join(filter(None, [", ".join(avisos[:-1]), avisos[-1]]))
-        aviso = f" O INMET tem aviso meteorológico para a virada em {nomes}: avisos.inmet.gov.br."
-    return [f"{gancho} 10 capitais, da mais seca à mais chuvosa, das 22h às 2h. Faltou a sua? Comenta.{aviso}",
-            "Critério: seco, MET Norway e INMET sem chuva; chuva fraca, as duas com chuva e menos de 1 mm; "
-            "leva guarda-chuva, 1 mm ou mais; pode pingar, as fontes divergem. Ordem pelos mm; no empate, pelo INMET.",
-            f"Previsão de {atualizada:%d/%m às %Hh%M}, pode mudar. {CREDITO}. Conferência: INMET.",
+def juntar(nomes):
+    return " e ".join(filter(None, [", ".join(nomes[:-1]), nomes[-1]]))
+
+
+def legenda(lista, atualizada):
+    def descrever(chave):
+        grupos = {}
+        for c in lista:
+            for a in c[chave]:
+                grupos.setdefault((a["grau"], a["tipo"], a["nivel"]), []).append(c["nome"])
+        return "; ".join(f"{tipo} ({nivel}) em {juntar(n)}" for (_, tipo, nivel), n in sorted(grupos.items()))
+    avisos = "; ".join(filter(None, (descrever("avisos"), descrever("outros"))))
+    avisos = f"Avisos do INMET em vigor na virada: {avisos}. " if avisos else "Nenhuma das 10 tem aviso do INMET na virada. "
+    return ["Vai chover na virada? 10 capitais, das 22h às 2h. Faltou a sua? Comenta.",
+            f"{avisos}Consulte avisos.inmet.gov.br.",
+            "Sem aviso, da mais seca à mais chuvosa: seco, MET Norway e INMET sem chuva; chuva fraca, as duas com menos "
+            "de 1 mm; leva guarda-chuva, 1 mm ou mais; pode pingar, as fontes divergem. "
+            f"Previsão de {atualizada:%d/%m às %Hh%M}, pode mudar. {CREDITO}.",
             "#reveillon #virada #previsaodotempo #chuva #brasil"]
 
 
@@ -252,21 +354,24 @@ def main():
             raise SystemExit(f"{nome}: MET Norway ou INMET não respondeu ({e}), vídeo não gerado")
     with ThreadPoolExecutor(5) as ex:
         dados = dict(zip(CIDADES, ex.map(buscar, CIDADES)))
-    try:
-        avisos = com_aviso(baixar(AVISOS))
-    except (OSError, ValueError, KeyError) as e:
-        raise SystemExit(f"avisos do INMET não consultados ({e}), vídeo não gerado")
-    lista = ordenar([avaliar(n, *d) for n, d in dados.items()])
+    avisos = consultar_avisos()
+    lista = ordenar([{**avaliar(n, *d), "avisos": na_tela(avisos[n]),
+                      "outros": [a for a in avisos[n] if a not in na_tela(avisos[n])]} for n, d in dados.items()])
     for c in lista:
-        log(f"{c['nome']}: {c['mm']:.1f} mm, INMET \"{c['inmet']}\": {c['resposta']} ({dado(c)})")
-    log(f"avisos do INMET para a virada: {', '.join(avisos) or 'nenhum'}")
+        texto = "; ".join(f"{a['tipo']}, {a['nivel']}, {validade(a)}" for a in c["avisos"])
+        if c["outros"]:
+            log(f"{c['nome']}: na legenda, " + "; ".join(f"{a['tipo']}, {a['nivel']}" for a in c["outros"]))
+        log(f"{c['nome']}: {'AVISO ' + texto if texto else c['resposta']} | {dado(c)}, INMET \"{c['inmet']}\"")
     rodadas = sorted(m["properties"]["meta"]["updated_at"] for m, _ in dados.values())
     g = rodadas[0]  # a legenda informa a mais antiga
     log(f"MET Norway: atualizações de {g} a {rodadas[-1]}")
     if rodadas[-1][:13] != g[:13]:
         log("atenção: cidades com atualizações diferentes; repita em até 30 min para igualar")
-    gravar("virada", Contagem, (lista,), som(), T, a.destino)
-    concluir("virada", legenda(lista, datetime.fromisoformat(g.replace("Z", "+00:00")).astimezone(BRT), avisos), a.destino)
+    log(f"duração: {duracao(lista):.1f} s")
+    if duracao(lista) > MAXIMO:
+        log(f"atenção: há mais cidades com aviso e o vídeo passa de {MAXIMO} s")
+    gravar("virada", Contagem, (lista,), som(lista), duracao(lista), a.destino)
+    concluir("virada", legenda(lista, datetime.fromisoformat(g.replace("Z", "+00:00")).astimezone(BRT)), a.destino)
 
 
 if __name__ == "__main__":

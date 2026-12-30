@@ -1,0 +1,9 @@
+[Unit]
+Description=Confere às 18h40 se o card do dia seguinte existe
+
+[Timer]
+OnCalendar=*-*-* 18:40
+Persistent=true
+
+[Install]
+WantedBy=timers.target

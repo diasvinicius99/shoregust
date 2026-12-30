@@ -1,0 +1,12 @@
+[Unit]
+Description=Plano B do card diário do SHOREGUST
+StartLimitIntervalSec=2h
+StartLimitBurst=6
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/projetos/shoregust/card_reserva.py
+# Ao ligar a máquina, a rede pode demorar.
+Restart=on-failure
+RestartSec=5min
+TimeoutStartSec=5min
